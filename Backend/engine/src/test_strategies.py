@@ -1,11 +1,21 @@
 from unittest.mock import Mock
 
 import pandas as pd
+import pytest
 
 
-def test_analyze_symbol_returns_signal_and_latest_candle(monkeypatch):
+@pytest.fixture
+def strategies_module(monkeypatch):
+    import psycopg2.pool
+
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
+
     import strategies
 
+    return strategies
+
+
+def test_analyze_symbol_returns_signal_and_latest_candle(monkeypatch, strategies_module):
     timestamps = pd.date_range("2025-01-01", periods=20, freq="h")
     candles = [
         {
@@ -26,10 +36,10 @@ def test_analyze_symbol_returns_signal_and_latest_candle(monkeypatch):
     }
     get_market_data = Mock(return_value=candles)
     run_strategy = Mock(return_value=signal)
-    monkeypatch.setattr(strategies, "get_or_fetch_market_data", get_market_data)
-    monkeypatch.setattr(strategies, "run_strategy", run_strategy)
+    monkeypatch.setattr(strategies_module, "get_or_fetch_market_data", get_market_data)
+    monkeypatch.setattr(strategies_module, "run_strategy", run_strategy)
 
-    result = strategies.analyze_symbol("EURUSD", "1h", 20, strategy_id=2)
+    result = strategies_module.analyze_symbol("EURUSD", "1h", 20, strategy_id=2)
 
     assert result == {
         "symbol": "EURUSD",

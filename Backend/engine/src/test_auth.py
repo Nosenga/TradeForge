@@ -7,6 +7,10 @@ import pytest
 def auth_module(monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret")
 
+    import psycopg2.pool
+
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
+
     import auth
 
     return auth

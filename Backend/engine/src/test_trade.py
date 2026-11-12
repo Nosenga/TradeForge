@@ -33,6 +33,17 @@ def api_client():
 
 def test_trade_orders_and_positions(api_client):
     base_url, headers = api_client
+    positions_response = requests.get(
+        f"{base_url}/api/v1/trade/positions",
+        headers=headers,
+        timeout=10,
+    )
+    positions_response.raise_for_status()
+    initial_position_ids = {
+        position["position_id"]
+        for position in positions_response.json()["positions"]
+    }
+
     order_payloads = (
         {
             "symbol": "EURUSD",
@@ -50,28 +61,45 @@ def test_trade_orders_and_positions(api_client):
         },
     )
 
-    for payload in order_payloads:
-        response = requests.post(
-            f"{base_url}/api/v1/trade/order",
+    try:
+        for payload in order_payloads:
+            response = requests.post(
+                f"{base_url}/api/v1/trade/order",
+                headers=headers,
+                json=payload,
+                timeout=10,
+            )
+            response.raise_for_status()
+            assert response.json()["status"]
+
+        orders_response = requests.get(
+            f"{base_url}/api/v1/trade/orders",
             headers=headers,
-            json=payload,
             timeout=10,
         )
-        response.raise_for_status()
-        assert response.json()["status"]
+        orders_response.raise_for_status()
+        assert isinstance(orders_response.json()["orders"], list)
 
-    orders_response = requests.get(
-        f"{base_url}/api/v1/trade/orders",
-        headers=headers,
-        timeout=10,
-    )
-    orders_response.raise_for_status()
-    assert isinstance(orders_response.json()["orders"], list)
-
-    positions_response = requests.get(
-        f"{base_url}/api/v1/trade/positions",
-        headers=headers,
-        timeout=10,
-    )
-    positions_response.raise_for_status()
-    assert isinstance(positions_response.json()["positions"], list)
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        assert isinstance(positions_response.json()["positions"], list)
+    finally:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        for position in positions_response.json()["positions"]:
+            position_id = position["position_id"]
+            if position_id not in initial_position_ids:
+                close_response = requests.post(
+                    f"{base_url}/api/v1/trade/close/{position_id}",
+                    headers=headers,
+                    timeout=10,
+                )
+                close_response.raise_for_status()
