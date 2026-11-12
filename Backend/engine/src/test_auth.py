@@ -1,6 +1,8 @@
 from datetime import timedelta
+import os
 
 import pytest
+from dotenv import load_dotenv
 
 
 @pytest.fixture
@@ -35,3 +37,38 @@ def test_access_token_creation_and_decoding(auth_module):
 
     assert payload["sub"] == "unit-test-user"
     assert isinstance(payload["exp"], int)
+
+
+@pytest.mark.integration
+def test_configured_password_matches_current_user_hash(auth_module):
+    load_dotenv()
+    username = os.environ.get("TRADEFORGE_TEST_USERNAME")
+    password = os.environ.get("TRADEFORGE_TEST_PASSWORD")
+    database_url = os.environ.get("DATABASE_URL")
+    if not username or not password:
+        pytest.skip(
+            "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to verify the stored password"
+        )
+    if not database_url:
+        pytest.skip("DATABASE_URL is not set")
+
+    import psycopg2
+
+    try:
+        connection = psycopg2.connect(database_url, connect_timeout=3)
+    except psycopg2.OperationalError:
+        pytest.skip("Database is unavailable for password verification")
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT password_hash FROM users WHERE username = %s",
+                (username,),
+            )
+            row = cursor.fetchone()
+    finally:
+        connection.close()
+
+    if row is None:
+        pytest.skip(f"No database user found for TRADEFORGE_TEST_USERNAME={username}")
+    assert auth_module.verify_password(password, row[0])

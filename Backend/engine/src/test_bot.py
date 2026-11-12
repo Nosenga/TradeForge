@@ -2,6 +2,7 @@ import os
 
 import pytest
 import requests
+from dotenv import load_dotenv
 
 
 pytestmark = pytest.mark.integration
@@ -9,9 +10,10 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def api_client():
+    load_dotenv()
     base_url = os.getenv("TRADEFORGE_TEST_BASE_URL", "http://localhost:8000")
-    username = os.getenv("TRADEFORGE_TEST_USERNAME")
-    password = os.getenv("TRADEFORGE_TEST_PASSWORD")
+    username = os.environ.get("TRADEFORGE_TEST_USERNAME")
+    password = os.environ.get("TRADEFORGE_TEST_PASSWORD")
     if not username or not password:
         pytest.skip(
             "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to run server tests"

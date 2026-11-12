@@ -1,9 +1,20 @@
+import os
+
 import requests
 from datetime import datetime
+from dotenv import load_dotenv
+
+load_dotenv()
+username = os.environ.get("TRADEFORGE_TEST_USERNAME")
+password = os.environ.get("TRADEFORGE_TEST_PASSWORD")
+if not username or not password:
+    raise SystemExit(
+        "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD before running this check."
+    )
 
 r = requests.post('http://localhost:8000/api/v1/auth/login', json={
-    'username': 'Godz',
-    'password': 'free2004'
+    'username': username,
+    'password': password
 })
 token = r.json()['access_token']
 headers = {'Authorization': f'Bearer {token}'}
