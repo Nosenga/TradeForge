@@ -12,6 +12,7 @@ TWELVEDATA_INTERVAL_MAP = {
     "4h" : "4h",
     "1d" : "1day",
     "1w" : "1week",
+    "15m": "15min",
 }
 
 load_dotenv()
@@ -112,6 +113,15 @@ TIMEFRAME_SECONDS = {
     "4h": 4 * 3600,
     "1d": 24 * 3600,
     "1w": 7 * 24 * 3600,
+    "15m": 900,
+}
+
+DEFAULT_CANDLE_LIMITS = {
+    "15m": 500,
+    "1h": 200,
+    "4h": 200,
+    "1d": 90,
+    "1w": 200,
 }
 
 # ---------------------------------------------------------------------------
@@ -198,12 +208,17 @@ def _is_data_fresh(db_data, timeframe):
     return age_seconds <= max_age_seconds
 
 
-def get_or_fetch_market_data(symbol, timeframe="1h", limit=100):
+def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
     """Get from DB or fetch from API if not enough data, or if what we
     have is stale -- subject to a per-symbol+timeframe cooldown so repeated
     callers (multiple bots, multiple ticks) can't each trigger their own
     API call within the same short window.
     """
+
+    # Use default limit lookup when caller does not pass an explicit limit.
+    # Callers that pass an explicit limit keep their own value.
+    if limit is None:
+        limit = DEFAULT_CANDLE_LIMITS.get(timeframe, 100)
 
     if timeframe == "1d":
         api_limit = min(limit, 90)
