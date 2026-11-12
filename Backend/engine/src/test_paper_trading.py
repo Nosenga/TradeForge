@@ -1,63 +1,92 @@
-"""
-Full paper trading test with Godz account.
-"""
+import os
+
+import pytest
 import requests
 
-BASE_URL = "http://localhost:8000"
 
-# Login
-r = requests.post(f"{BASE_URL}/api/v1/auth/login", json={
-    "username": "Godz",
-    "password": "free2004"
-})
-token = r.json()["access_token"]
-headers = {"Authorization": f"Bearer {token}"}
+pytestmark = pytest.mark.integration
 
-print("=" * 60)
-print("PAPER TRADING FLOW TEST")
-print("=" * 60)
 
-# 1. Check initial balance
-acc = requests.get(f"{BASE_URL}/api/v1/account", headers=headers).json()
-print(f"\n📊 Step 1: Initial Balance")
-print(f"   Balance:  ${acc['balance']:.2f}")
-print(f"   Equity:   ${acc['equity']:.2f}")
-print(f"   Trades:   {acc['total_trades']}")
+@pytest.fixture
+def api_client():
+    base_url = os.getenv("TRADEFORGE_TEST_BASE_URL", "http://localhost:8000")
+    username = os.getenv("TRADEFORGE_TEST_USERNAME")
+    password = os.getenv("TRADEFORGE_TEST_PASSWORD")
+    if not username or not password:
+        pytest.skip(
+            "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to run server tests"
+        )
 
-# 2. Place a BUY order
-print(f"\n📊 Step 2: Placing BUY order")
-order = requests.post(f"{BASE_URL}/api/v1/trade/order", headers=headers, json={
-    "symbol": "EURUSD",
-    "action": "BUY",
-    "lot_size": 0.01,
-    "stop_loss": 1.16,
-    "take_profit": 1.18
-}).json()
-print(f"   Status: {order['status']}")
-print(f"   Filled @ {order['filled_price']}")
+    try:
+        response = requests.post(
+            f"{base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=3,
+        )
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        pytest.skip(f"TradeForge server is unavailable at {base_url}: {exc}")
 
-# 3. Check positions
-positions = requests.get(f"{BASE_URL}/api/v1/trade/positions", headers=headers).json()
-print(f"\n📊 Step 3: Open Positions")
-for p in positions['positions']:
-    print(f"   {p['symbol']} {p['action']} {p['lots']} lots @ {p['entry_price']}")
+    response.raise_for_status()
+    token = response.json()["access_token"]
+    return base_url, {"Authorization": f"Bearer {token}"}
 
-# 4. Close position manually
-if positions['positions']:
-    pos_id = positions['positions'][0]['position_id']
-    close = requests.post(f"{BASE_URL}/api/v1/trade/close/{pos_id}", headers=headers).json()
-    print(f"\n📊 Step 4: Closed position @ {close['exit_price']}")
-    print(f"   Status: {close['status']}")
 
-# 5. Check balance after close
-acc2 = requests.get(f"{BASE_URL}/api/v1/account", headers=headers).json()
-print(f"\n📊 Step 5: Final Account State")
-print(f"   Balance:  ${acc2['balance']:.2f}  (started at ${acc['balance']:.2f})")
-print(f"   Equity:   ${acc2['equity']:.2f}")
-print(f"   Trades:   {acc2['total_trades']}")
-print(f"   Winning:  {acc2['winning_trades']}")
-print(f"   Losing:   {acc2['losing_trades']}")
+def test_paper_trade_order_can_be_opened_and_closed(api_client):
+    base_url, headers = api_client
 
-print("\n" + "=" * 60)
-print("TEST COMPLETE")
-print("=" * 60)
+    positions_response = requests.get(
+        f"{base_url}/api/v1/trade/positions",
+        headers=headers,
+        timeout=10,
+    )
+    positions_response.raise_for_status()
+    initial_position_ids = {
+        position["position_id"]
+        for position in positions_response.json()["positions"]
+    }
+
+    order_response = requests.post(
+        f"{base_url}/api/v1/trade/order",
+        headers=headers,
+        json={
+            "symbol": "EURUSD",
+            "action": "BUY",
+            "lot_size": 0.01,
+            "stop_loss": 1.16,
+            "take_profit": 1.18,
+        },
+        timeout=10,
+    )
+    order_response.raise_for_status()
+    order = order_response.json()
+    assert order["status"]
+
+    try:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        new_positions = [
+            position
+            for position in positions_response.json()["positions"]
+            if position["position_id"] not in initial_position_ids
+        ]
+        assert new_positions
+    finally:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        for position in positions_response.json()["positions"]:
+            position_id = position["position_id"]
+            if position_id not in initial_position_ids:
+                close_response = requests.post(
+                    f"{base_url}/api/v1/trade/close/{position_id}",
+                    headers=headers,
+                    timeout=10,
+                )
+                close_response.raise_for_status()

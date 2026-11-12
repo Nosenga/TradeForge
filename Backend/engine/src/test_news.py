@@ -1,29 +1,46 @@
+import os
+
+import pytest
 import requests
 
-r = requests.post('http://localhost:8000/api/v1/auth/login', json={
-    'username': 'Godz',
-    'password': 'free2004'
-})
-token = r.json()['access_token']
-headers = {'Authorization': f'Bearer {token}'}
 
-print("=" * 60)
-print("NEWS ENDPOINT TEST")
-print("=" * 60)
+pytestmark = pytest.mark.integration
 
-resp = requests.get(
-    'http://localhost:8000/api/v1/news?category=forex&limit=5',
-    headers=headers
-)
-print(f"Status: {resp.status_code}")
 
-if resp.status_code == 200:
-    data = resp.json()
-    print(f"Count: {data['count']}")
-    print()
-    for n in data['news']:
-        print(f"• {n['headline']}")
-        print(f"  {n['source']}")
-        print()
-else:
-    print(resp.text)
+@pytest.fixture
+def api_client():
+    base_url = os.getenv("TRADEFORGE_TEST_BASE_URL", "http://localhost:8000")
+    username = os.getenv("TRADEFORGE_TEST_USERNAME")
+    password = os.getenv("TRADEFORGE_TEST_PASSWORD")
+    if not username or not password:
+        pytest.skip(
+            "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to run server tests"
+        )
+
+    try:
+        response = requests.post(
+            f"{base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=3,
+        )
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        pytest.skip(f"TradeForge server is unavailable at {base_url}: {exc}")
+
+    response.raise_for_status()
+    token = response.json()["access_token"]
+    return base_url, {"Authorization": f"Bearer {token}"}
+
+
+def test_news_endpoint_returns_news_list(api_client):
+    base_url, headers = api_client
+
+    response = requests.get(
+        f"{base_url}/api/v1/news?category=forex&limit=5",
+        headers=headers,
+        timeout=10,
+    )
+    response.raise_for_status()
+    data = response.json()
+
+    assert isinstance(data.get("news"), list)
+    assert data.get("count") == len(data["news"])

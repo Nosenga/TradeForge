@@ -1,51 +1,77 @@
+import os
+
+import pytest
 import requests
 
-BASE_URL = "http://localhost:8000"
 
-# 1. Login
-login = requests.post(
-    f"{BASE_URL}/api/v1/auth/login",
-    json={"username": "Godz", "password": "free2004"}
-)
-token = login.json()["access_token"]
-print(f"✅ Token: {token[:30]}...")
+pytestmark = pytest.mark.integration
 
-# 2. Place Order (JSON body)
-order = requests.post(
-    f"{BASE_URL}/api/v1/trade/order",
-    headers={"Authorization": f"Bearer {token}"},
-    json={
-        "symbol": "EURUSD",
-        "action": "BUY",
-        "lot_size": 0.01,
-        "stop_loss": 1.16,
-        "take_profit": 1.18
-    }
-)
-print(f"✅ Order Response: {order.json()}")
 
-# Place SELL order
-sell_order = requests.post(
-    f"{BASE_URL}/api/v1/trade/order",
-    headers={"Authorization": f"Bearer {token}"},
-    json={
-        "symbol": "GBPUSD",
-        "action": "SELL",
-        "lot_size": 0.02,
-        "stop_loss": 1.35,
-        "take_profit": 1.32
-    }
-)
-print(f"✅ SELL Order: {sell_order.json()}")
+@pytest.fixture
+def api_client():
+    base_url = os.getenv("TRADEFORGE_TEST_BASE_URL", "http://localhost:8000")
+    username = os.getenv("TRADEFORGE_TEST_USERNAME")
+    password = os.getenv("TRADEFORGE_TEST_PASSWORD")
+    if not username or not password:
+        pytest.skip(
+            "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to run server tests"
+        )
 
-orders = requests.get(
-    f"{BASE_URL}/api/v1/trade/orders",
-    headers={"Authorization": f"Bearer {token}"}
-)
-print(f"✅ Orders: {orders.json()}")
+    try:
+        response = requests.post(
+            f"{base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=3,
+        )
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        pytest.skip(f"TradeForge server is unavailable at {base_url}: {exc}")
 
-positions = requests.get(
-    f"{BASE_URL}/api/v1/trade/positions",
-    headers={"Authorization": f"Bearer {token}"}
-)
-print(f"✅ Positions: {positions.json()}")
+    response.raise_for_status()
+    token = response.json()["access_token"]
+    return base_url, {"Authorization": f"Bearer {token}"}
+
+
+def test_trade_orders_and_positions(api_client):
+    base_url, headers = api_client
+    order_payloads = (
+        {
+            "symbol": "EURUSD",
+            "action": "BUY",
+            "lot_size": 0.01,
+            "stop_loss": 1.16,
+            "take_profit": 1.18,
+        },
+        {
+            "symbol": "GBPUSD",
+            "action": "SELL",
+            "lot_size": 0.02,
+            "stop_loss": 1.35,
+            "take_profit": 1.32,
+        },
+    )
+
+    for payload in order_payloads:
+        response = requests.post(
+            f"{base_url}/api/v1/trade/order",
+            headers=headers,
+            json=payload,
+            timeout=10,
+        )
+        response.raise_for_status()
+        assert response.json()["status"]
+
+    orders_response = requests.get(
+        f"{base_url}/api/v1/trade/orders",
+        headers=headers,
+        timeout=10,
+    )
+    orders_response.raise_for_status()
+    assert isinstance(orders_response.json()["orders"], list)
+
+    positions_response = requests.get(
+        f"{base_url}/api/v1/trade/positions",
+        headers=headers,
+        timeout=10,
+    )
+    positions_response.raise_for_status()
+    assert isinstance(positions_response.json()["positions"], list)
