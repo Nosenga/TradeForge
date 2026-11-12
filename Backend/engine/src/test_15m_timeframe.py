@@ -38,8 +38,8 @@ def test_interval_mapping_existing_unchanged():
 
 def _make_market_data_row(seconds_ago):
     """Helper: build a single candle dict with a given age in seconds."""
-    from datetime import datetime, timedelta
-    ts = datetime.utcnow() - timedelta(seconds=seconds_ago)
+    from datetime import datetime, timedelta, timezone
+    ts = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
     return {
         "timestamp": ts.isoformat(),
         "open": "1.0",
