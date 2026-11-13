@@ -8,6 +8,35 @@ from dotenv import load_dotenv
 pytestmark = pytest.mark.integration
 
 
+def close_test_positions(base_url, headers, initial_position_ids):
+    failures = []
+    try:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        positions = positions_response.json()["positions"]
+    except (requests.RequestException, requests.HTTPError) as exc:
+        return [{"position_id": "fetch", "error": str(exc)}]
+
+    for position in positions:
+        position_id = position["position_id"]
+        if position_id in initial_position_ids:
+            continue
+        try:
+            close_response = requests.post(
+                f"{base_url}/api/v1/trade/close/{position_id}",
+                headers=headers,
+                timeout=10,
+            )
+            close_response.raise_for_status()
+        except (requests.RequestException, requests.HTTPError) as exc:
+            failures.append({"position_id": position_id, "error": str(exc)})
+    return failures
+
+
 @pytest.fixture
 def api_client():
     load_dotenv()
@@ -33,6 +62,7 @@ def api_client():
     return base_url, {"Authorization": f"Bearer {token}"}
 
 
+@pytest.mark.integration
 def test_trade_orders_and_positions(api_client):
     base_url, headers = api_client
     positions_response = requests.get(
@@ -90,18 +120,9 @@ def test_trade_orders_and_positions(api_client):
         positions_response.raise_for_status()
         assert isinstance(positions_response.json()["positions"], list)
     finally:
-        positions_response = requests.get(
-            f"{base_url}/api/v1/trade/positions",
-            headers=headers,
-            timeout=10,
-        )
-        positions_response.raise_for_status()
-        for position in positions_response.json()["positions"]:
-            position_id = position["position_id"]
-            if position_id not in initial_position_ids:
-                close_response = requests.post(
-                    f"{base_url}/api/v1/trade/close/{position_id}",
-                    headers=headers,
-                    timeout=10,
-                )
-                close_response.raise_for_status()
+        failures = close_test_positions(base_url, headers, initial_position_ids)
+        if failures:
+            failed_ids = [failure["position_id"] for failure in failures]
+            raise AssertionError(
+                f"Failed to close test-created positions {failed_ids}: {failures}"
+            )
