@@ -1,49 +1,47 @@
-"""
-Force a fetch by clearing the cache, then test cooldown.
-"""
-from database import db_connection
-from market_data import get_or_fetch_market_data
-import time
+import pytest
+import pandas as pd
 
-print("=" * 60)
-print("STEP 1: Clear EURUSD 1h cache to force a fetch")
-print("=" * 60)
 
-with db_connection() as conn:
-    cur = conn.cursor()
-    cur.execute("""
-        DELETE FROM market_data
-        WHERE symbol = 'EURUSD' AND timeframe = '1h'
-    """)
-    deleted = cur.rowcount
-    conn.commit()
-    cur.close()
-    print(f"🧹 Deleted {deleted} rows")
+@pytest.fixture
+def market_data_module(monkeypatch):
+    import psycopg2.pool
 
-print()
-print("=" * 60)
-print("STEP 2: First call — should trigger fetch")
-print("=" * 60)
-data1 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data1)} candles")
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
 
-print()
-print("=" * 60)
-print("STEP 3: Immediate second call — should hit cooldown")
-print("=" * 60)
-data2 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data2)} candles")
+    import market_data
 
-print()
-print("=" * 60)
-print("STEP 4: Wait 35s, then call — should fetch again")
-print("=" * 60)
-print("Waiting 35 seconds...")
-time.sleep(35)
-data3 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data3)} candles")
+    return market_data
 
-print()
-print("=" * 60)
-print("DONE")
-print("=" * 60)
+
+def _fetched_frame():
+    return pd.DataFrame({
+        "timestamp": [pd.Timestamp("2025-01-01T00:00:00")],
+        "open": [1.0],
+        "high": [1.01],
+        "low": [0.99],
+        "close": [1.005],
+        "volume": [1000.0],
+    })
+
+
+def test_cooldown_blocks_second_fetch_then_allows_fetch(monkeypatch, market_data_module):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(market_data_module, "_last_fetch_times", {})
+    get_market_data = Mock(return_value=[])
+    fetch_ohlcv = Mock(return_value=_fetched_frame())
+    monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
+    monkeypatch.setattr(market_data_module, "fetch_ohlcv", fetch_ohlcv)
+    monkeypatch.setattr(market_data_module, "save_market_data", Mock())
+
+    now = iter((1000.0, 1000.0, 1000.0, 1000.0 + market_data_module.COOLDOWN_SECONDS + 1))
+    monkeypatch.setattr(market_data_module.time, "time", lambda: next(now))
+
+    first_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+    second_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+    third_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+
+    assert len(first_result) == 1
+    assert second_result == []
+    assert len(third_result) == 1
+    assert fetch_ohlcv.call_count == 2

@@ -1,63 +1,154 @@
-"""
-Full paper trading test with Godz account.
-"""
+import os
+from unittest.mock import Mock
+
+import pytest
 import requests
+from dotenv import load_dotenv
 
-BASE_URL = "http://localhost:8000"
 
-# Login
-r = requests.post(f"{BASE_URL}/api/v1/auth/login", json={
-    "username": "Godz",
-    "password": "free2004"
-})
-token = r.json()["access_token"]
-headers = {"Authorization": f"Bearer {token}"}
+def close_test_positions(base_url, headers, initial_position_ids):
+    failures = []
+    try:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        positions = positions_response.json()["positions"]
+    except (requests.RequestException, requests.HTTPError) as exc:
+        return [{"position_id": "fetch", "error": str(exc)}]
 
-print("=" * 60)
-print("PAPER TRADING FLOW TEST")
-print("=" * 60)
+    for position in positions:
+        position_id = position["position_id"]
+        if position_id in initial_position_ids:
+            continue
+        try:
+            close_response = requests.post(
+                f"{base_url}/api/v1/trade/close/{position_id}",
+                headers=headers,
+                timeout=10,
+            )
+            close_response.raise_for_status()
+        except (requests.RequestException, requests.HTTPError) as exc:
+            failures.append({"position_id": position_id, "error": str(exc)})
+    return failures
 
-# 1. Check initial balance
-acc = requests.get(f"{BASE_URL}/api/v1/account", headers=headers).json()
-print(f"\n📊 Step 1: Initial Balance")
-print(f"   Balance:  ${acc['balance']:.2f}")
-print(f"   Equity:   ${acc['equity']:.2f}")
-print(f"   Trades:   {acc['total_trades']}")
 
-# 2. Place a BUY order
-print(f"\n📊 Step 2: Placing BUY order")
-order = requests.post(f"{BASE_URL}/api/v1/trade/order", headers=headers, json={
-    "symbol": "EURUSD",
-    "action": "BUY",
-    "lot_size": 0.01,
-    "stop_loss": 1.16,
-    "take_profit": 1.18
-}).json()
-print(f"   Status: {order['status']}")
-print(f"   Filled @ {order['filled_price']}")
+@pytest.fixture
+def api_client():
+    load_dotenv()
+    base_url = os.getenv("TRADEFORGE_TEST_BASE_URL", "http://localhost:8000")
+    username = os.environ.get("TRADEFORGE_TEST_USERNAME")
+    password = os.environ.get("TRADEFORGE_TEST_PASSWORD")
+    if not username or not password:
+        pytest.skip(
+            "Set TRADEFORGE_TEST_USERNAME and TRADEFORGE_TEST_PASSWORD to run server tests"
+        )
 
-# 3. Check positions
-positions = requests.get(f"{BASE_URL}/api/v1/trade/positions", headers=headers).json()
-print(f"\n📊 Step 3: Open Positions")
-for p in positions['positions']:
-    print(f"   {p['symbol']} {p['action']} {p['lots']} lots @ {p['entry_price']}")
+    try:
+        response = requests.post(
+            f"{base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=3,
+        )
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        pytest.skip(f"TradeForge server is unavailable at {base_url}: {exc}")
 
-# 4. Close position manually
-if positions['positions']:
-    pos_id = positions['positions'][0]['position_id']
-    close = requests.post(f"{BASE_URL}/api/v1/trade/close/{pos_id}", headers=headers).json()
-    print(f"\n📊 Step 4: Closed position @ {close['exit_price']}")
-    print(f"   Status: {close['status']}")
+    response.raise_for_status()
+    token = response.json()["access_token"]
+    return base_url, {"Authorization": f"Bearer {token}"}
 
-# 5. Check balance after close
-acc2 = requests.get(f"{BASE_URL}/api/v1/account", headers=headers).json()
-print(f"\n📊 Step 5: Final Account State")
-print(f"   Balance:  ${acc2['balance']:.2f}  (started at ${acc['balance']:.2f})")
-print(f"   Equity:   ${acc2['equity']:.2f}")
-print(f"   Trades:   {acc2['total_trades']}")
-print(f"   Winning:  {acc2['winning_trades']}")
-print(f"   Losing:   {acc2['losing_trades']}")
 
-print("\n" + "=" * 60)
-print("TEST COMPLETE")
-print("=" * 60)
+@pytest.mark.integration
+def test_paper_trade_order_can_be_opened_and_closed(api_client):
+    base_url, headers = api_client
+
+    positions_response = requests.get(
+        f"{base_url}/api/v1/trade/positions",
+        headers=headers,
+        timeout=10,
+    )
+    positions_response.raise_for_status()
+    initial_position_ids = {
+        position["position_id"]
+        for position in positions_response.json()["positions"]
+    }
+
+    order_response = requests.post(
+        f"{base_url}/api/v1/trade/order",
+        headers=headers,
+        json={
+            "symbol": "EURUSD",
+            "action": "BUY",
+            "lot_size": 0.01,
+            "stop_loss": 1.16,
+            "take_profit": 1.18,
+        },
+        timeout=10,
+    )
+    order_response.raise_for_status()
+    order = order_response.json()
+    assert order["status"]
+
+    try:
+        positions_response = requests.get(
+            f"{base_url}/api/v1/trade/positions",
+            headers=headers,
+            timeout=10,
+        )
+        positions_response.raise_for_status()
+        new_positions = [
+            position
+            for position in positions_response.json()["positions"]
+            if position["position_id"] not in initial_position_ids
+        ]
+        assert new_positions
+    finally:
+        failures = close_test_positions(base_url, headers, initial_position_ids)
+        if failures:
+            failed_ids = [failure["position_id"] for failure in failures]
+            raise AssertionError(
+                f"Failed to close test-created positions {failed_ids}: {failures}"
+            )
+
+
+def test_close_test_positions_continues_after_failure_and_handles_fetch_failure(monkeypatch):
+    import test_paper_trading
+
+    old_error = requests.HTTPError("close failed")
+    mock_get = Mock()
+    mock_post = Mock()
+    monkeypatch.setattr(test_paper_trading.requests, "get", mock_get)
+    monkeypatch.setattr(test_paper_trading.requests, "post", mock_post)
+    mock_get.return_value.json.return_value = {
+        "positions": [
+            {"position_id": "existing"},
+            {"position_id": "created-1"},
+            {"position_id": "created-2"},
+        ]
+    }
+    failed_close = Mock()
+    failed_close.raise_for_status.side_effect = old_error
+    mock_post.side_effect = [failed_close, Mock()]
+
+    failures = test_paper_trading.close_test_positions(
+        "http://localhost:8000", {}, {"existing"}
+    )
+
+    assert [failure["position_id"] for failure in failures] == ["created-1"]
+    assert failures[0]["error"] == str(old_error)
+    assert mock_post.call_count == 2
+    assert "created-1" in mock_post.call_args_list[0].args[0]
+    assert "created-2" in mock_post.call_args_list[1].args[0]
+
+    mock_get.reset_mock()
+    mock_post.reset_mock()
+    mock_get.side_effect = requests.ConnectionError("fetch failed")
+    fetch_failures = test_paper_trading.close_test_positions(
+        "http://localhost:8000", {}, set()
+    )
+    assert fetch_failures == [
+        {"position_id": "fetch", "error": "fetch failed"}
+    ]
+    mock_post.assert_not_called()

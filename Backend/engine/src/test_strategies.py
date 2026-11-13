@@ -1,41 +1,55 @@
-"""
-Test that each strategy produces different signals.
-"""
-from strategies import analyze_symbol
+from unittest.mock import Mock
 
-symbol = "EURUSD"
-timeframe = "1h"
+import pandas as pd
+import pytest
 
-strategies = {
-    1: "RSI Oversold/Overbought",
-    2: "MACD Crossover",
-    3: "Bollinger Bands Breakout",
-    4: "SMA Crossover (Golden Cross)",
-}
 
-print("=" * 70)
-print(f"TESTING ALL STRATEGIES on {symbol} ({timeframe})")
-print("=" * 70)
+@pytest.fixture
+def strategies_module(monkeypatch):
+    import psycopg2.pool
 
-for sid, name in strategies.items():
-    print()
-    print(f"--- Strategy {sid}: {name} ---")
-    
-    result = analyze_symbol(symbol, timeframe, 200, strategy_id=sid)
-    
-    if 'error' in result:
-        print(f"  ❌ Error: {result['error']}")
-        continue
-    
-    print(f"  Action:     {result['action']}")
-    print(f"  Confidence: {result['confidence'] * 100:.1f}%")
-    print(f"  Price:      {result['price']}")
-    print(f"  Strategy:   {result.get('strategy', 'N/A')}")
-    print(f"  Reasons:")
-    for r in result['reasons']:
-        print(f"    - {r}")
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
 
-print()
-print("=" * 70)
-print("DONE — each strategy should show different action/confidence/reasons")
-print("=" * 70)
+    import strategies
+
+    return strategies
+
+
+def test_analyze_symbol_returns_signal_and_latest_candle(monkeypatch, strategies_module):
+    timestamps = pd.date_range("2025-01-01", periods=20, freq="h")
+    candles = [
+        {
+            "timestamp": timestamp.isoformat(),
+            "open": 1.0 + index / 1000,
+            "high": 1.01 + index / 1000,
+            "low": 0.99 + index / 1000,
+            "close": 1.005 + index / 1000,
+            "volume": 1000.0,
+        }
+        for index, timestamp in enumerate(timestamps)
+    ]
+    signal = {
+        "action": "BUY",
+        "confidence": 0.8,
+        "reasons": ["Test signal"],
+        "strategy": "Test strategy",
+    }
+    get_market_data = Mock(return_value=candles)
+    run_strategy = Mock(return_value=signal)
+    monkeypatch.setattr(strategies_module, "get_or_fetch_market_data", get_market_data)
+    monkeypatch.setattr(strategies_module, "run_strategy", run_strategy)
+
+    result = strategies_module.analyze_symbol("EURUSD", "1h", 20, strategy_id=2)
+
+    assert result == {
+        "symbol": "EURUSD",
+        "timestamp": timestamps[-1].isoformat(),
+        "price": candles[-1]["close"],
+        "action": "BUY",
+        "confidence": 0.8,
+        "reasons": ["Test signal"],
+        "strategy": "Test strategy",
+        "strategy_id": 2,
+    }
+    get_market_data.assert_called_once_with("EURUSD", "1h", 20)
+    assert run_strategy.call_args.args[0] == 2

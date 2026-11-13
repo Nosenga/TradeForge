@@ -1,57 +1,62 @@
-"""
-Test cooldown by making data artificially stale.
-"""
-from database import db_connection
-from market_data import get_or_fetch_market_data
-import time
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
 
-print("=" * 60)
-print("STEP 1: Clear cache")
-print("=" * 60)
+import pandas as pd
+import pytest
 
-with db_connection() as conn:
-    cur = conn.cursor()
-    cur.execute("DELETE FROM market_data WHERE symbol = 'EURUSD' AND timeframe = '1h'")
-    conn.commit()
-    print(f"🧹 Deleted {cur.rowcount} rows")
-    cur.close()
 
-print()
-print("=" * 60)
-print("STEP 2: First call — triggers fetch, starts cooldown")
-print("=" * 60)
-data1 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ {len(data1)} candles")
+@pytest.fixture
+def market_data_module(monkeypatch):
+    import psycopg2.pool
 
-print()
-print("=" * 60)
-print("STEP 3: Corrupt the timestamps to look old")
-print("=" * 60)
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
 
-# Set all timestamps to be 10 days old so freshness check fails
-with db_connection() as conn:
-    cur = conn.cursor()
-    cur.execute("""
-        UPDATE market_data
-        SET timestamp = timestamp - INTERVAL '10 days'
-        WHERE symbol = 'EURUSD' AND timeframe = '1h'
-    """)
-    conn.commit()
-    print(f"🕰️  Made {cur.rowcount} rows appear 10 days old")
-    cur.close()
+    import market_data
 
-print()
-print("=" * 60)
-print("STEP 4: Immediate call — data is stale, but cooldown active")
-print("=" * 60)
-data2 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ {len(data2)} candles")
+    return market_data
 
-print()
-print("=" * 60)
-print("STEP 5: Wait 35s, then call — cooldown expired, should fetch")
-print("=" * 60)
-print("Waiting 35 seconds...")
-time.sleep(35)
-data3 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ {len(data3)} candles")
+
+def _stale_cached_rows():
+    timestamp = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    return [{
+        "timestamp": timestamp,
+        "open": 1.0,
+        "high": 1.01,
+        "low": 0.99,
+        "close": 1.005,
+        "volume": 1000.0,
+    }]
+
+
+def _fetched_frame():
+    return pd.DataFrame({
+        "timestamp": [pd.Timestamp("2025-01-01T00:00:00")],
+        "open": [1.0],
+        "high": [1.01],
+        "low": [0.99],
+        "close": [1.005],
+        "volume": [1000.0],
+    })
+
+
+def test_stale_data_is_served_during_cooldown_then_refetched(monkeypatch, market_data_module):
+
+    stale_rows = _stale_cached_rows()
+    monkeypatch.setattr(market_data_module, "_last_fetch_times", {})
+    get_market_data = Mock(return_value=stale_rows)
+    fetch_ohlcv = Mock(return_value=_fetched_frame())
+    monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
+    monkeypatch.setattr(market_data_module, "fetch_ohlcv", fetch_ohlcv)
+    monkeypatch.setattr(market_data_module, "save_market_data", Mock())
+
+    now = iter((2000.0, 2010.0, 2010.0, 2000.0 + market_data_module.COOLDOWN_SECONDS + 1))
+    monkeypatch.setattr(market_data_module.time, "time", lambda: next(now))
+
+    first_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+    second_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+    third_result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=1)
+
+    assert len(first_result) == 1
+    assert second_result == stale_rows
+    assert len(third_result) == 1
+    assert fetch_ohlcv.call_count == 2
