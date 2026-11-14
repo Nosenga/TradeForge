@@ -215,15 +215,15 @@ def test_place_order_returns_none_when_no_price(env):
     assert _sql(env.conn) == []
 
 
-def test_place_order_continues_after_save_order_failure(env):
-    # Documents CURRENT behaviour, inherited from the pre-regression code:
-    # place_order does not check save_order's return value, so an order whose
-    # INSERT failed is still returned as FILLED and a position is still written.
-    # Changing this is a separate task.
+def test_place_order_returns_none_when_save_order_fails(env):
     env.conn.fail_on = ["INSERT INTO orders"]
     mgr = env.orders.OrderManager(7)
     order = mgr.place_order("EURUSD", "BUY", 0.5)
 
-    assert order is not None
+    assert order is None
     assert env.conn.rolled_back is True
-    assert any(s.startswith("INSERT INTO positions") for s in _sql(env.conn))
+    sql = _sql(env.conn)
+    assert not any(s.startswith("INSERT INTO positions") for s in sql)
+    assert not any("UPDATE orders" in s for s in sql)
+    assert mgr.orders == {}
+    assert mgr.positions == {}

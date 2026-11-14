@@ -164,7 +164,8 @@ class OrderManager:
             take_profit=take_profit
         )
 
-        self.save_order(order)
+        if not self.save_order(order):
+            return None
         self.orders[order.order_id] = order
 
         # For MARKET orders, simulate immediate fill
