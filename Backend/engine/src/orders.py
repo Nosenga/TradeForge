@@ -3,10 +3,12 @@ Order Management - FIXED
 - Correct PnL for JPY pairs and BTC
 - Realistic margin with leverage
 - Connection bug already fixed in your version - kept it
+- Restores get_orders, place_order, save_position, update_order_status and the
+  Order/Position models that were dropped in cb224ec
 """
 import uuid
 from datetime import datetime
-from typing import List
+from typing import Optional, List, Dict
 from database import db_connection
 from paper_account import PaperAccountManager
 
@@ -28,11 +30,51 @@ def calc_pnl(action: str, entry: float, current: float, lots: float, symbol: str
     else:
         return (entry - current) * lots * mult
 
-#... Keep your Order and Position classes exactly as they are...
+
+class Order:
+    """Order model."""
+    def __init__(self, user_id, symbol, action, lot_size, order_type="MARKET",
+                 entry_price=None, stop_loss=None, take_profit=None):
+        self.order_id = str(uuid.uuid4())
+        self.user_id = user_id
+        self.symbol = symbol
+        self.action = action
+        self.lot_size = lot_size
+        self.order_type = order_type
+        self.entry_price = entry_price
+        self.stop_loss = stop_loss
+        self.take_profit = take_profit
+        self.status = "PENDING"
+        self.created_at = datetime.utcnow().isoformat()
+        self.filled_at = None
+        self.filled_price = None
+
+
+class Position:
+    """Position model."""
+    def __init__(self, order_id, user_id, symbol, action, lots, entry_price,
+                 stop_loss=None, take_profit=None):
+        self.position_id = str(uuid.uuid4())
+        self.order_id = order_id
+        self.user_id = user_id
+        self.symbol = symbol
+        self.action = action
+        self.lots = lots
+        self.entry_price = entry_price
+        self.stop_loss = stop_loss
+        self.take_profit = take_profit
+        self.current_price = entry_price
+        self.pnl = 0.0
+        self.open_time = datetime.utcnow().isoformat()
+        self.close_time = None
+        self.status = "OPEN"
+
 
 class OrderManager:
     def __init__(self, user_id: int):
         self.user_id = user_id
+        self.orders: Dict[str, Order] = {}
+        self.positions: Dict[str, Position] = {}
         account = PaperAccountManager.get_or_create(user_id)
         self.balance = account['balance']
         self.account = account
@@ -58,7 +100,149 @@ class OrderManager:
             finally:
                 cur.close()
 
-    # get_orders and save_position stay same as yours...
+    @staticmethod
+    def get_orders(user_id: int, status: str = None) -> List[dict]:
+        """Get orders for a user."""
+        with db_connection() as conn:
+            cur = conn.cursor()
+            try:
+                query = "SELECT * FROM orders WHERE user_id = %s"
+                params = [user_id]
+
+                if status:
+                    query += " AND status = %s"
+                    params.append(status)
+
+                query += " ORDER BY created_at DESC"
+
+                cur.execute(query, params)
+                rows = cur.fetchall()
+
+                return [{
+                    'order_id': row[0],
+                    'user_id': row[1],
+                    'symbol': row[2],
+                    'action': row[3],
+                    'lot_size': row[4],
+                    'order_type': row[5],
+                    'entry_price': row[6],
+                    'stop_loss': row[7],
+                    'take_profit': row[8],
+                    'status': row[9],
+                    'created_at': row[10],
+                    'filled_at': row[11],
+                    'filled_price': row[12]
+                } for row in rows]
+            finally:
+                cur.close()
+
+    def place_order(self, symbol: str, action: str, lot_size: float,
+                    stop_loss: float = None, take_profit: float = None,
+                    order_type: str = "MARKET") -> Optional[Order]:
+        """Place a market or limit order."""
+        lot_size = float(lot_size)
+
+        # Get current price
+        from market_data import get_or_fetch_market_data
+        data = get_or_fetch_market_data(symbol, "1h", 1)
+        if not data:
+            print(f"❌ Could not get price for {symbol}")
+            return None
+
+        current_price = float(data[0]['close'])
+        entry_price = current_price if order_type == "MARKET" else None
+
+        # Create order
+        order = Order(
+            user_id=self.user_id,
+            symbol=symbol,
+            action=action,
+            lot_size=lot_size,
+            order_type=order_type,
+            entry_price=entry_price,
+            stop_loss=stop_loss,
+            take_profit=take_profit
+        )
+
+        self.save_order(order)
+        self.orders[order.order_id] = order
+
+        # For MARKET orders, simulate immediate fill
+        if order_type == "MARKET":
+            order.status = "FILLED"
+            order.filled_at = datetime.utcnow().isoformat()
+            order.filled_price = current_price
+
+            self.update_order_status(
+                order_id=order.order_id,
+                status="FILLED",
+                filled_at=order.filled_at,
+                filled_price=order.filled_price
+            )
+
+            # Create position
+            position = Position(
+                order_id=order.order_id,
+                user_id=self.user_id,
+                symbol=symbol,
+                action=action,
+                lots=lot_size,
+                entry_price=current_price,
+                stop_loss=stop_loss,
+                take_profit=take_profit
+            )
+            self.positions[position.position_id] = position
+            self.save_position(position)
+
+        return order
+
+    @staticmethod
+    def save_position(position: Position):
+        """Save position to database."""
+        with db_connection() as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("""
+                    INSERT INTO positions (
+                        position_id, order_id, user_id, symbol, action,
+                        lots, entry_price, stop_loss, take_profit,
+                        current_price, pnl, open_time, status
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, (
+                    position.position_id, position.order_id, position.user_id,
+                    position.symbol, position.action, position.lots,
+                    position.entry_price, position.stop_loss,
+                    position.take_profit, position.current_price,
+                    position.pnl, position.open_time, position.status
+                ))
+                conn.commit()
+                return True
+            except Exception as e:
+                print(f"❌ Error saving position: {e}")
+                conn.rollback()
+                return False
+            finally:
+                cur.close()
+
+    @staticmethod
+    def update_order_status(order_id: str, status: str, filled_at: str = None, filled_price: float = None):
+        """Update order status in the database."""
+        with db_connection() as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("""
+                    UPDATE orders
+                    SET status = %s, filled_at = %s, filled_price = %s
+                    WHERE order_id = %s
+                """, (status, filled_at, filled_price, order_id))
+                conn.commit()
+                return True
+            except Exception as e:
+                print(f"❌ Error updating order status: {e}")
+                conn.rollback()
+                return False
+            finally:
+                cur.close()
 
     @staticmethod
     def get_positions(user_id: int) -> List[dict]:
