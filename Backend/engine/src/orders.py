@@ -17,18 +17,30 @@ LEVERAGE = 100
 
 def get_pnl_multiplier(symbol: str) -> float:
     symbol = symbol.upper()
-    if "JPY" in symbol:
-        return 100.0 # JPY pairs pip math different
-    if "BTC" in symbol or "ETH" in symbol:
-        return 1.0 # Crypto - direct price diff
-    return 100000.0
+    if symbol in {"EURUSD", "AUDUSD", "USDJPY", "USDCAD"}:
+        return 100000.0
+    if symbol == "XAUUSD":
+        return 100.0
+    if symbol == "BTCUSD":
+        return 1.0
+    raise ValueError(f"Unsupported symbol for P&L: {symbol}")
 
-def calc_pnl(action: str, entry: float, current: float, lots: float, symbol: str) -> float:
+def calc_pnl(action: str, entry: float, current: float, lots: float,
+             symbol: str, exit_price: float = None) -> float:
+    symbol = symbol.upper()
     mult = get_pnl_multiplier(symbol)
-    if action == "BUY":
-        return (current - entry) * lots * mult
+    if action.upper() == "BUY":
+        pnl_delta = current - entry
+    elif action.upper() == "SELL":
+        pnl_delta = entry - current
     else:
-        return (entry - current) * lots * mult
+        raise ValueError(f"Unsupported action for P&L: {action}")
+
+    if symbol in {"USDJPY", "USDCAD"}:
+        if exit_price is None:
+            raise ValueError(f"exit_price required for {symbol} P&L")
+        return pnl_delta * lots * mult / exit_price
+    return pnl_delta * lots * mult
 
 
 class Order:
@@ -276,14 +288,21 @@ class OrderManager:
                     return False
                 action, entry_price, lots, symbol = row[0], float(row[1]), float(row[2]), row[3]
                 current_price = float(current_price)
-                pnl = calc_pnl(action, entry_price, current_price, lots, symbol)
+                try:
+                    pnl = calc_pnl(action, entry_price, current_price, lots, symbol, exit_price=current_price)
+                except ValueError as exc:
+                    print(exc)
+                    if conn.in_transaction():
+                        conn.rollback()
+                    return False
                 cur.execute("UPDATE positions SET current_price = %s, pnl = %s WHERE position_id = %s",
                             (current_price, pnl, position_id))
                 conn.commit()
                 return True
             except Exception as e:
                 print(f"❌ Error updating position: {e}")
-                conn.rollback()
+                if conn.in_transaction():
+                    conn.rollback()
                 return False
             finally:
                 cur.close()
@@ -300,7 +319,13 @@ class OrderManager:
                 if not row:
                     return False
                 user_id, action, entry_price, lots, symbol = row[0], row[1], float(row[2]), float(row[3]), row[4]
-                pnl = calc_pnl(action, entry_price, float(exit_price), lots, symbol)
+                try:
+                    pnl = calc_pnl(action, entry_price, float(exit_price), lots, symbol, exit_price=float(exit_price))
+                except ValueError as exc:
+                    print(exc)
+                    if conn.in_transaction():
+                        conn.rollback()
+                    return False
                 cur.execute("UPDATE positions SET status='CLOSED', close_time=NOW(), current_price=%s, pnl=%s WHERE position_id=%s",
                             (exit_price, pnl, position_id))
                 conn.commit()
