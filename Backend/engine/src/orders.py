@@ -193,7 +193,11 @@ class OrderManager:
                 take_profit=take_profit
             )
             self.positions[position.position_id] = position
-            self.save_position(position)
+            if not self.save_position(position):
+                self.positions.pop(position.position_id, None)
+                self.orders.pop(order.order_id, None)
+                self.update_order_status(order_id=order.order_id, status="REJECTED")
+                return None
 
         return order
 

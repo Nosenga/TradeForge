@@ -17,6 +17,7 @@ import pytest
 class FakeConn:
     def __init__(self):
         self.executed = []     # list of (normalised_sql, params)
+        self.attempted = []    # statements attempted, including failures
         self.fail_on = []      # substrings; execute() raises if one matches
         self.rows = []         # returned by fetchall()
         self.one = None        # returned by fetchone()
@@ -38,6 +39,7 @@ class FakeCursor:
         self.conn = conn
 
     def execute(self, sql, params=None):
+        self.conn.attempted.append((" ".join(sql.split()), params))
         for needle in self.conn.fail_on:
             if needle in sql:
                 raise RuntimeError(f"forced failure: {needle}")
@@ -227,3 +229,21 @@ def test_place_order_returns_none_when_save_order_fails(env):
     assert not any("UPDATE orders" in s for s in sql)
     assert mgr.orders == {}
     assert mgr.positions == {}
+
+
+def test_place_order_rejects_order_when_save_position_fails(env):
+    env.conn.fail_on = ["INSERT INTO positions"]
+    mgr = env.orders.OrderManager(7)
+    result = mgr.place_order("EURUSD", "BUY", 0.5)
+
+    assert result is None
+    sql = _sql(env.conn)
+    assert any(s.startswith("INSERT INTO positions") for s, _ in env.conn.attempted)
+    assert not any(s.startswith("INSERT INTO positions") for s in sql)
+    assert env.conn.rolled_back is True
+    assert any(
+        statement.startswith("UPDATE orders") and "REJECTED" in params
+        for statement, params in env.conn.executed
+    )
+    assert mgr.positions == {}
+    assert mgr.orders == {}
