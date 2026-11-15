@@ -14,6 +14,28 @@ from paper_account import PaperAccountManager
 from market_hours import MarketHours
 
 
+def pip_size(symbol: str) -> float:
+    symbol = symbol.upper()
+    if symbol == "XAUUSD" or "JPY" in symbol:
+        return 0.01
+    return 0.0001
+
+
+def compute_stop_and_target(action: str, price: float, symbol: str,
+                            stop_loss_pips: int,
+                            take_profit_pips: int) -> tuple:
+    distance_per_pip = pip_size(symbol)
+    if action == "BUY":
+        return (
+            price - stop_loss_pips * distance_per_pip,
+            price + take_profit_pips * distance_per_pip,
+        )
+    return (
+        price + stop_loss_pips * distance_per_pip,
+        price - take_profit_pips * distance_per_pip,
+    )
+
+
 
 #======================================================
 class TradingBot:
@@ -290,7 +312,7 @@ class BotScheduler:
         # Step 1.2: Get current signal
         signal = analyze_symbol(bot.symbol, bot.timeframe, 100, strategy_id=bot.strategy_id)
 
-        if signal and 'error' is not signal:
+        if signal and 'error' not in signal:
             self.log_bot_event(
                 bot.bot_id, bot.user_id, "SIGNAL",
                 f"{signal.get('action')} @ {signal.get('price')} ({signal.get('confidence', 0)*100:.0f}%)",
@@ -335,16 +357,10 @@ class BotScheduler:
         if not current_price:
             return
         
-        pip_value = 0.0001
-        if 'JPY' in bot.symbol:
-            pip_value = 0.01
-        
-        if action == 'BUY':
-            stop_loss = current_price - (bot.stop_loss_pips * pip_value)
-            take_profit = current_price + (bot.take_profit_pips * pip_value)
-        else:
-            stop_loss = current_price + (bot.stop_loss_pips * pip_value)
-            take_profit = current_price - (bot.take_profit_pips * pip_value)
+        stop_loss, take_profit = compute_stop_and_target(
+            action, current_price, bot.symbol,
+            bot.stop_loss_pips, bot.take_profit_pips
+        )
         
         order = order_manager.place_order(
             symbol=bot.symbol,
@@ -517,18 +533,13 @@ class BotScheduler:
             positions_after = OrderManager.get_positions(bot.user_id)
             open_pnl = sum(float(p.get('pnl', 0) or 0) for p in positions_after)
 
-            # Calculate used margin: $1000 per 0.01 lot (simplified, flat
-            # rate -- doesn't yet vary by symbol or account leverage).
-            # $1000 per 0.01 lot means $100,000 per 1.0 (standard) lot,
-            # so: margin = lots * (1000 / 0.01) = lots * 100_000.
-            # The previous version summed raw lot sizes with no
-            # multiplier at all, understating margin by 100,000x.
-            MARGIN_PER_STANDARD_LOT = 1000 / 0.01  # = 100,000
-            used_margin = sum(float(p.get('lots', 0)) for p in positions_after) * MARGIN_PER_STANDARD_LOT
+            # Calculate used margin from each position's symbol, price, and leverage.
+            used_margin = OrderManager.total_used_margin(positions_after)
             PaperAccountManager.update_equity(bot.user_id, open_pnl, used_margin)
         except Exception as e:
             print(f"❌ Error updating paper account for bot {bot.bot_id}: {e}")
 
+    @staticmethod
     def log_bot_event(bot_id, user_id, log_type, message, symbol=None, details=None):
         """Write a bot event to the bot_logs table."""
         try:

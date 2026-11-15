@@ -43,6 +43,27 @@ def calc_pnl(action: str, entry: float, current: float, lots: float,
     return pnl_delta * lots * mult
 
 
+def calc_margin(symbol: str, lots: float, price: float,
+                leverage: float = LEVERAGE) -> float:
+    symbol = symbol.upper()
+    units_by_symbol = {
+        "EURUSD": 100000.0,
+        "AUDUSD": 100000.0,
+        "GBPUSD": 100000.0,
+        "USDJPY": 100000.0,
+        "USDCAD": 100000.0,
+        "XAUUSD": 100.0,
+        "BTCUSD": 1.0,
+    }
+    if symbol not in units_by_symbol:
+        raise ValueError(f"Unsupported symbol for margin: {symbol}")
+
+    notional = lots * units_by_symbol[symbol]
+    if symbol not in {"USDJPY", "USDCAD"}:
+        notional *= price
+    return notional / leverage
+
+
 class Order:
     """Order model."""
     def __init__(self, user_id, symbol, action, lot_size, order_type="MARKET",
@@ -90,6 +111,22 @@ class OrderManager:
         account = PaperAccountManager.get_or_create(user_id)
         self.balance = account['balance']
         self.account = account
+
+    @staticmethod
+    def total_used_margin(positions) -> float:
+        total = 0.0
+        for position in positions:
+            price = position.get("current_price")
+            if price is None:
+                price = position.get("entry_price")
+            if price is None:
+                raise ValueError(
+                    "Position missing both current_price and entry_price"
+                )
+            total += calc_margin(
+                position["symbol"], float(position["lots"]), float(price)
+            )
+        return total
 
     @staticmethod
     def save_order(order): # same as yours

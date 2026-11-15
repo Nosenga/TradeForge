@@ -141,8 +141,3 @@ class PaperAccountManager:
                 return {"status": "RESET", "new_balance": new_balance}
             finally:
                 cur.close()
-
-    @staticmethod
-    def calc_used_margin(lots: float, price: float) -> float:
-        """Real margin with leverage"""
-        return (lots * CONTRACT_SIZE * price) / LEVERAGE
