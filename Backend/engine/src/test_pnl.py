@@ -79,6 +79,7 @@ def test_get_pnl_multiplier_supported_symbols(orders_module):
     orders, _ = orders_module
     assert orders.get_pnl_multiplier("EURUSD") == 100000.0
     assert orders.get_pnl_multiplier("AUDUSD") == 100000.0
+    assert orders.get_pnl_multiplier("GBPUSD") == 100000.0
     assert orders.get_pnl_multiplier("USDJPY") == 100000.0
     assert orders.get_pnl_multiplier("USDCAD") == 100000.0
     assert orders.get_pnl_multiplier("XAUUSD") == 100.0
@@ -90,6 +91,7 @@ def test_get_pnl_multiplier_supported_symbols(orders_module):
     [
         ("BUY", 1.1000, 1.1050, 1.0, "EURUSD", 500.00),
         ("SELL", 1.1000, 1.1050, 1.0, "EURUSD", -500.00),
+        ("SELL", 1.3500, 1.3450, 1.0, "GBPUSD", 500.00),
         ("BUY", 2000.00, 2010.00, 1.0, "XAUUSD", 1000.00),
         ("SELL", 0.6600, 0.6550, 0.5, "AUDUSD", 250.00),
         ("BUY", 150.00, 151.00, 1.0, "USDJPY", 662.25),
@@ -109,6 +111,12 @@ def test_unsupported_symbol_raises_value_error(orders_module):
         orders.calc_pnl("BUY", 150.0, 151.0, 1.0, "GBPJPY")
 
     with pytest.raises(ValueError, match="exit_price required for USDJPY P&L"):
+        orders.calc_pnl("BUY", 150.0, 151.0, 1.0, "USDJPY")
+
+
+def test_calc_pnl_usdjpy_without_exit_price_raises(orders_module):
+    orders, _ = orders_module
+    with pytest.raises(ValueError):
         orders.calc_pnl("BUY", 150.0, 151.0, 1.0, "USDJPY")
 
 

@@ -17,7 +17,7 @@ LEVERAGE = 100
 
 def get_pnl_multiplier(symbol: str) -> float:
     symbol = symbol.upper()
-    if symbol in {"EURUSD", "AUDUSD", "USDJPY", "USDCAD"}:
+    if symbol in {"EURUSD", "AUDUSD", "GBPUSD", "USDJPY", "USDCAD"}:
         return 100000.0
     if symbol == "XAUUSD":
         return 100.0
@@ -292,8 +292,7 @@ class OrderManager:
                     pnl = calc_pnl(action, entry_price, current_price, lots, symbol, exit_price=current_price)
                 except ValueError as exc:
                     print(exc)
-                    if conn.in_transaction():
-                        conn.rollback()
+                    conn.rollback()
                     return False
                 cur.execute("UPDATE positions SET current_price = %s, pnl = %s WHERE position_id = %s",
                             (current_price, pnl, position_id))
@@ -301,8 +300,7 @@ class OrderManager:
                 return True
             except Exception as e:
                 print(f"❌ Error updating position: {e}")
-                if conn.in_transaction():
-                    conn.rollback()
+                conn.rollback()
                 return False
             finally:
                 cur.close()
@@ -323,8 +321,7 @@ class OrderManager:
                     pnl = calc_pnl(action, entry_price, float(exit_price), lots, symbol, exit_price=float(exit_price))
                 except ValueError as exc:
                     print(exc)
-                    if conn.in_transaction():
-                        conn.rollback()
+                    conn.rollback()
                     return False
                 cur.execute("UPDATE positions SET status='CLOSED', close_time=NOW(), current_price=%s, pnl=%s WHERE position_id=%s",
                             (exit_price, pnl, position_id))
