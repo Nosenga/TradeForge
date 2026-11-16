@@ -494,11 +494,14 @@ class BotScheduler:
                         close_reason = f"TP hit @ {current_price}"
                 
                 if should_close:
-                    OrderManager.close_position(
+                    closed = OrderManager.close_position(
                         position_id=position['position_id'],
                         exit_price=current_price,
                         reason=close_reason
                     )
+                    if not closed:
+                        print(f"❌ Bot {bot.bot_id}: close failed for {position['position_id']}, will retry next tick")
+                        continue
                     print(f"💰 Bot {bot.bot_id}: Closed {position['symbol']} — {close_reason}")
 
                     with db_connection() as conn:
