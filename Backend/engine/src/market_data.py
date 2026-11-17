@@ -53,7 +53,8 @@ def fetch_ohlcv(symbol, interval="1h", outputsize=100):
         "symbol": formatted_symbol,
         "interval": td_interval,
         "outputsize": outputsize,
-        "apikey": API_KEY
+        "timezone": "UTC",
+        "apikey": API_KEY,
     }
     
     try:
@@ -76,7 +77,7 @@ def fetch_ohlcv(symbol, interval="1h", outputsize=100):
         
         df.rename(columns={'datetime': 'timestamp'}, inplace=True)
         
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        df['timestamp'] = pd.to_datetime(df['timestamp'], utc=True).dt.tz_localize(None)
         df['open'] = df['open'].astype(float)
         df['high'] = df['high'].astype(float)
         df['low'] = df['low'].astype(float)
@@ -181,31 +182,74 @@ def _try_start_fetch(key: str) -> bool:
         return True
 
 
-def _is_data_fresh(db_data, timeframe):
-    """Check whether the most recent cached candle is recent enough that
-    we don't need to hit the API again.
+def _utc_now():
+    return pd.Timestamp.now(tz="UTC").tz_localize(None)
 
-    FIX (earlier pass): the old check only looked at row COUNT
-    (`len(db_data) >= limit`), so once 100 candles existed for a symbol,
-    this function would serve those same 100 candles forever and never
-    refetch -- meaning bots could trade on arbitrarily stale prices. Now we
-    also check the age of the latest candle against the timeframe's own bar
-    length (with a little slack for API/processing lag).
+
+def _as_utc_naive(ts):
+    ts = pd.Timestamp(ts)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC")
+        return ts.tz_localize(None)
+    return ts
+
+
+def _is_data_fresh(db_data, timeframe, now=None):
+    """Return True when the newest row is a valid, non-future UTC candle.
+
+    The database query orders rows newest-first, so latest_ts is always the
+    row at index 0. A bar is stale when it is older than the expected open of
+    the most recent closed candle or when it is set in the future by more than
+    one minute. This rejects stale cache entries without preventing a fresh
+    candle from being used before the next bar is due.
     """
     if not db_data:
         return False
 
-    latest_ts = pd.to_datetime(db_data[0]['timestamp'])
-    if latest_ts.tzinfo is not None:
-        now = pd.Timestamp.now(tz=latest_ts.tzinfo)
+    latest_ts = _as_utc_naive(db_data[0]['timestamp'])
+    if now is None:
+        now = _utc_now()
     else:
-        now = pd.Timestamp.now(tz="UTC").tz_localize(None)
+        now = _as_utc_naive(now)
 
     bar_seconds = TIMEFRAME_SECONDS.get(timeframe, 3600)
-    max_age_seconds = bar_seconds * 1.5
+    if timeframe == "1w":
+        monday = now - pd.Timedelta(days=now.weekday())
+        monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
+        expected_open = monday - pd.Timedelta(weeks=1)
+    elif timeframe == "1d":
+        expected_open = now.floor("D") - pd.Timedelta(days=1)
+    else:
+        freq = {
+            "15m": "15min",
+            "1h": "1h",
+            "4h": "4h",
+        }.get(timeframe, "1h")
+        expected_open = now.floor(freq) - pd.Timedelta(seconds=bar_seconds)
 
-    age_seconds = (now - latest_ts).total_seconds()
-    return age_seconds <= max_age_seconds
+    if latest_ts < expected_open:
+        return False
+    if latest_ts > now + pd.Timedelta(minutes=1):
+        return False
+    return True
+
+
+def _filter_closed_candles(rows, timeframe, now=None):
+    """Keep only candles whose close time is already behind the current UTC time."""
+    if not rows:
+        return []
+    if now is None:
+        now = _utc_now()
+    else:
+        now = _as_utc_naive(now)
+
+    bar_seconds = TIMEFRAME_SECONDS.get(timeframe, 3600)
+    closed = []
+    for row in rows:
+        ts = _as_utc_naive(row['timestamp'])
+        if ts + pd.Timedelta(seconds=bar_seconds) <= now:
+            closed.append(row)
+    return closed
 
 
 def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
@@ -228,7 +272,8 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
 
     key = _cooldown_key(symbol, timeframe)
 
-    db_data = get_market_data(symbol, timeframe, limit)
+    db_data = _filter_closed_candles(get_market_data(symbol, timeframe, limit + 1), timeframe)
+    db_data = db_data[:limit]
 
     if db_data and len(db_data) >= limit and _is_data_fresh(db_data, timeframe):
         print(f"✅ Found {len(db_data)} fresh records in database for {symbol} ({timeframe})")
@@ -254,6 +299,11 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
         # trying again, serving stale/cached data in the meantime.
         print(f"❌ Fetch failed for {key}: {e}. Serving cached data if available.")
         return db_data if db_data else []
+
+    now = _utc_now()
+    bar_seconds = TIMEFRAME_SECONDS.get(timeframe, 3600)
+    df = df[df["timestamp"].map(lambda ts: _as_utc_naive(ts) + pd.Timedelta(seconds=bar_seconds) <= now)].copy()
+    df = df.head(limit)
 
     save_market_data(symbol, timeframe, df)
     

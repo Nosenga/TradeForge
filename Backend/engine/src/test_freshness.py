@@ -52,7 +52,14 @@ def _fetched_frame():
 
 def test_fresh_cached_data_is_returned_without_fetch(monkeypatch, market_data_module):
 
-    fresh_rows = _cached_rows(timedelta(minutes=1))
+    fixed_now = pd.Timestamp("2025-01-01T12:00:00")
+    monkeypatch.setattr(market_data_module, "_utc_now", lambda: fixed_now)
+    newest = fixed_now - timedelta(hours=1)
+    older = newest - timedelta(hours=1)
+    fresh_rows = [
+        {"timestamp": newest.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+        {"timestamp": older.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+    ]
     get_market_data = Mock(return_value=fresh_rows)
     fetch_ohlcv = Mock()
     monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
@@ -66,14 +73,21 @@ def test_fresh_cached_data_is_returned_without_fetch(monkeypatch, market_data_mo
 
 def test_stale_cached_data_triggers_fetch(monkeypatch, market_data_module):
 
-    stale_rows = _cached_rows(timedelta(hours=3))
+    fixed_now = pd.Timestamp("2025-01-01T12:00:00")
+    monkeypatch.setattr(market_data_module, "_utc_now", lambda: fixed_now)
+
+    newest = fixed_now - timedelta(hours=3)
+    older = newest - timedelta(hours=1)
+    stale_rows = [
+        {"timestamp": newest.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+        {"timestamp": older.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+    ]
     get_market_data = Mock(return_value=stale_rows)
     fetch_ohlcv = Mock(return_value=_fetched_frame())
     monkeypatch.setattr(market_data_module, "_last_fetch_times", {})
     monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
     monkeypatch.setattr(market_data_module, "fetch_ohlcv", fetch_ohlcv)
     monkeypatch.setattr(market_data_module, "save_market_data", Mock())
-    monkeypatch.setattr(market_data_module.time, "time", lambda: 3000.0)
 
     result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=2)
 
