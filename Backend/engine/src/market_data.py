@@ -34,6 +34,9 @@ def format_symbol_for_api(symbol):
     if symbol[:3] in crypto_pairs and symbol[3:] == 'USD':
         return f"{symbol[:3]}/{symbol[3:]}"
     
+    if symbol.upper() == 'XAUUSD':
+        return 'XAU/USD'
+
     forex_pairs = ['EUR', 'GBP', 'USD', 'AUD', 'NZD', 'JPY', 'CHF', 'CAD']
     if len(symbol) == 6 and symbol[:3] in forex_pairs:
         return f"{symbol[:3]}/{symbol[3:]}"

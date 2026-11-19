@@ -200,3 +200,13 @@ def test_no_fetch_when_only_a_forming_candle_would_be_returned(monkeypatch, mark
 
     assert len(result) == 100
     fetch_ohlcv.assert_not_called()
+
+
+def test_format_symbol_for_api_maps_gold_and_leaves_others_alone(market_data_module):
+    format_symbol = market_data_module.format_symbol_for_api
+
+    assert format_symbol("XAUUSD") == "XAU/USD"
+    assert format_symbol("xauusd") == "XAU/USD"
+    assert format_symbol("EURUSD") == "EUR/USD"
+    assert format_symbol("USDJPY") == "USD/JPY"
+    assert format_symbol("BTCUSD") == "BTC/USD"
