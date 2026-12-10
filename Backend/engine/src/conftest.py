@@ -7,3 +7,4 @@ def _default_data_provider(monkeypatch):
     monkeypatch.setenv("MARKET_DATA_PROVIDER", "twelvedata")
     monkeypatch.delenv("MT5_SERVER_UTC_OFFSET_HOURS", raising=False)
     monkeypatch.delenv("MT5_SYMBOL_SUFFIX", raising=False)
+    monkeypatch.delenv("MT5_SYMBOL_MAP", raising=False)

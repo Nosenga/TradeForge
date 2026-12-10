@@ -1,5 +1,6 @@
 import psycopg2
 from psycopg2 import pool
+from psycopg2.extras import execute_values
 import os
 from contextlib import contextmanager
 from dotenv import load_dotenv
@@ -132,15 +133,19 @@ def insert_market_data(symbol, timeframe, df):
         cur = conn.cursor()
         inserted_count = 0
         try:
-            for _, row in df.iterrows():
-                cur.execute("""
+            # One round trip for all rows (row-by-row inserts to Supabase took
+            # seconds for a few hundred candles and blocked the server).
+            rows = [(symbol, timeframe, float(r['open']), float(r['high']), float(r['low']),
+                     float(r['close']), float(r['volume']), r['timestamp'])
+                    for _, r in df.iterrows()]
+            if rows:
+                inserted = execute_values(cur, """
                     INSERT INTO market_data (symbol, timeframe, open, high, low, close, volume, timestamp)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    VALUES %s
                     ON CONFLICT (symbol, timeframe, timestamp) DO NOTHING
-                """, (symbol, timeframe, row['open'], row['high'], row['low'],
-                      row['close'], row['volume'], row['timestamp']))
-                if cur.rowcount > 0:
-                    inserted_count += 1
+                    RETURNING 1
+                """, rows, page_size=1000, fetch=True)
+                inserted_count = len(inserted)
             conn.commit()
             return inserted_count
         except Exception as e:

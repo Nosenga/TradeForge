@@ -118,3 +118,61 @@ def test_provider_switch(monkeypatch):
     assert market_data.fetch_ohlcv("EURUSD", "1h", 10) == "mt5-df"
     assert called == [("td", "EURUSD", "1h", 10), ("mt5", "EURUSD", "1h", 10)]
     sys.modules.pop("market_data", None)
+
+
+@pytest.fixture
+def mdmod(monkeypatch):
+    import contextlib
+    database = types.ModuleType("database")
+    database.db_connection = contextlib.nullcontext
+    database.get_market_data = lambda *a, **k: []
+    database.insert_market_data = lambda *a, **k: 0
+    monkeypatch.setitem(sys.modules, "database", database)
+    sys.modules.pop("market_data", None)
+    import market_data
+    monkeypatch.setattr(market_data, "_last_fetch_times", {})
+    yield market_data
+    sys.modules.pop("market_data", None)
+
+
+def _rows(stamps):
+    return [{"timestamp": pd.Timestamp(s).isoformat(), "open": 1.0, "high": 1.0, "low": 1.0,
+             "close": 1.0, "volume": 0.0} for s in stamps]
+
+
+def test_gap_detection(mdmod):
+    weekend = _rows(["2026-12-07 00:00", "2026-12-04 21:00"])           # Fri -> Mon
+    hole = _rows(["2026-12-10 19:00", "2026-11-19 14:00"])              # 3 weeks missing
+    assert not mdmod._has_gap(weekend, "1h")
+    assert mdmod._has_gap(hole, "1h")
+
+
+def test_backfill_reaches_back_to_oldest_cached_candle(mdmod, monkeypatch):
+    rows = _rows(["2026-12-10 19:00", "2026-11-19 14:00"])
+    now = pd.Timestamp("2026-12-10 20:30")
+    assert mdmod._backfill_size(rows, "1h", 2, now=now) == 2          # twelvedata: unchanged
+    monkeypatch.setenv("MARKET_DATA_PROVIDER", "mt5")
+    n = mdmod._backfill_size(rows, "1h", 2, now=now)
+    assert n >= (now - pd.Timestamp("2026-11-19 14:00")).total_seconds() // 3600
+    assert mdmod._backfill_size([], "1h", 2, now=now) == 200          # small asks still fetch a window
+
+
+def test_mt5_refetch_fills_gap_and_saves_everything(mdmod, monkeypatch):
+    monkeypatch.setenv("MARKET_DATA_PROVIDER", "mt5")
+    now = pd.Timestamp.now(tz="UTC").tz_localize(None).floor("h")
+    cached = _rows([now - pd.Timedelta(hours=1), now - pd.Timedelta(days=21)])
+    monkeypatch.setattr(mdmod, "get_market_data", lambda *a, **k: cached)
+    asked, saved = [], []
+
+    def fetch(symbol, tf, n):
+        asked.append(n)
+        stamps = [now - pd.Timedelta(hours=i) for i in range(n)]          # includes the forming bar
+        return pd.DataFrame({"timestamp": stamps, "open": 1.1, "high": 1.1, "low": 1.1,
+                             "close": 1.1, "volume": 0.0})
+
+    monkeypatch.setattr(mdmod, "fetch_ohlcv", fetch)
+    monkeypatch.setattr(mdmod, "save_market_data", lambda s, tf, df: saved.append(len(df)))
+    out = mdmod.get_or_fetch_market_data("EURUSD", "1h", 2)
+    assert asked[0] >= 21 * 24                       # reached back over the hole
+    assert saved[0] == asked[0] - 1                  # all closed candles saved, not just 2
+    assert len(out) == 2

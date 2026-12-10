@@ -333,6 +333,44 @@ def _filter_closed_candles(rows, timeframe, now=None):
     return closed
 
 
+# Longest normal break between two candles (weekends, holidays). A bigger
+# hole means the cache is missing candles and must be backfilled.
+MAX_NORMAL_GAP = {
+    "15m": pd.Timedelta(days=4),
+    "1h": pd.Timedelta(days=4),
+    "4h": pd.Timedelta(days=4),
+    "1d": pd.Timedelta(days=6),
+    "1w": pd.Timedelta(days=21),
+}
+MAX_BACKFILL = 5000
+
+
+def _has_gap(rows, timeframe):
+    """True if consecutive cached candles (newest first) are further apart than a weekend."""
+    limit_gap = MAX_NORMAL_GAP.get(timeframe, pd.Timedelta(days=4))
+    stamps = [_as_utc_naive(r['timestamp']) for r in rows]
+    return any(a - b > limit_gap for a, b in zip(stamps, stamps[1:]))
+
+
+def _backfill_size(rows, timeframe, requested, now=None):
+    """How many candles to fetch so the whole requested window is covered.
+
+    Fetching only `requested` candles after a long pause leaves a hole between
+    the new candles and the old cache, so ask for enough bars to reach back to
+    the oldest cached candle in the window (calendar bars, so a bit generous).
+    Only used for MT5, where history is free.
+    """
+    if data_provider() != "mt5":
+        return requested            # keep Twelve Data requests exactly as before
+    size = max(requested, DEFAULT_CANDLE_LIMITS.get(timeframe, 100))
+    if rows:
+        now = _utc_now() if now is None else _as_utc_naive(now)
+        oldest = _as_utc_naive(rows[-1]['timestamp'])
+        bar = TIMEFRAME_SECONDS.get(timeframe, 3600)
+        size = max(size, int((now - oldest).total_seconds() // bar) + 5)
+    return min(size, MAX_BACKFILL)
+
+
 def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
     """Get from DB or fetch from API if not enough data, or if what we
     have is stale -- subject to a per-symbol+timeframe cooldown so repeated
@@ -353,10 +391,12 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
 
     key = _cooldown_key(symbol, timeframe)
 
-    db_data = _filter_closed_candles(get_market_data(symbol, timeframe, limit + 1), timeframe)
+    # A few extra rows so a stray unclosed/future row can't leave us short.
+    db_data = _filter_closed_candles(get_market_data(symbol, timeframe, limit + 10), timeframe)
     db_data = db_data[:limit]
 
-    if db_data and len(db_data) >= limit and _is_data_fresh(db_data, timeframe):
+    if (db_data and len(db_data) >= limit and _is_data_fresh(db_data, timeframe)
+            and not _has_gap(db_data, timeframe)):
         print(f"✅ Found {len(db_data)} fresh records in database for {symbol} ({timeframe})")
         return db_data
 
@@ -369,6 +409,7 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
         )
         return db_data if db_data else []
 
+    api_limit = _backfill_size(db_data, timeframe, api_limit)
     print(f"🔄 Fetching {api_limit} candles from API for {symbol} ({timeframe})...")
     try:
         df = fetch_ohlcv(symbol, timeframe, api_limit)
@@ -384,9 +425,9 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
     now = _utc_now()
     bar_seconds = TIMEFRAME_SECONDS.get(timeframe, 3600)
     df = df[df["timestamp"].map(lambda ts: _as_utc_naive(ts) + pd.Timedelta(seconds=bar_seconds) <= now)].copy()
-    df = df.head(limit)
 
-    save_market_data(symbol, timeframe, df)
+    save_market_data(symbol, timeframe, df)   # save everything fetched (fills gaps)
+    df = df.head(limit)
     
     data = []
     for _, row in df.iterrows():

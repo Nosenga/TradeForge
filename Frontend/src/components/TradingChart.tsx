@@ -51,7 +51,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
 
-  const symbols: string[] = ['EURUSD', 'GBPUSD', 'BTCUSD'];
+  const symbols: string[] = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
   const timeframes: string[] = ['1h', '4h', '1d'];
 
   useEffect(() => {
