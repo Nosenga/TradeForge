@@ -195,7 +195,7 @@ async def protected_route(
 async def health_check():
     return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
 
-@app.get("/api/v1/market-data/{symbol}")
+@app.get("/api/v1/market-data/{symbol}", dependencies=[Depends(get_current_user_from_token)])
 async def get_market_data_endpoint(
     symbol: str,
     interval: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc."),
@@ -206,7 +206,7 @@ async def get_market_data_endpoint(
         return {"error": "Failed to retrieve market data."}
     return data
 
-@app.get("/api/v1/market-data/{symbol}/latest")
+@app.get("/api/v1/market-data/{symbol}/latest", dependencies=[Depends(get_current_user_from_token)])
 async def get_latest_price_endpoint(symbol: str):
     data = get_market_data(symbol, "1h", limit=1)
     if data is None or len(data) == 0:
@@ -219,7 +219,7 @@ async def get_latest_price_endpoint(symbol: str):
 # ✅ CRITICAL FIX: Multi endpoint MUST come BEFORE the dynamic {symbol} endpoint
 # ============================================
 
-@app.get("/api/v1/signals/multi")  # <-- STATIC route FIRST!
+@app.get("/api/v1/signals/multi", dependencies=[Depends(get_current_user_from_token)])  # <-- STATIC route FIRST!
 async def get_multi_signals_endpoint(
     symbols: str = Query(..., description="Comma-separated symbols: EURUSD,GBPUSD"),
     timeframe: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc.")
@@ -246,7 +246,7 @@ async def get_multi_signals_endpoint(
         "errors": errors if errors else None
     }
 
-@app.get("/api/v1/signals/{symbol}")  # <-- DYNAMIC route AFTER static routes!
+@app.get("/api/v1/signals/{symbol}", dependencies=[Depends(get_current_user_from_token)])  # <-- DYNAMIC route AFTER static routes!
 async def get_signal_endpoint(
     symbol: str,
     timeframe: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc."),
@@ -277,7 +277,7 @@ import pandas as pd
 # INDICATOR ENDPOINTS
 # ============================================
 
-@app.get("/api/v1/indicators/rsi/{symbol}")
+@app.get("/api/v1/indicators/rsi/{symbol}", dependencies=[Depends(get_current_user_from_token)])
 async def get_rsi_endpoint(
     symbol: str,
     interval: str = Query("1h"),
@@ -321,7 +321,7 @@ async def get_rsi_endpoint(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/v1/indicators/macd/{symbol}")
+@app.get("/api/v1/indicators/macd/{symbol}", dependencies=[Depends(get_current_user_from_token)])
 async def get_macd_endpoint(
     symbol: str,
     interval: str = Query("1h"),
@@ -371,7 +371,7 @@ async def get_macd_endpoint(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/v1/indicators/bollinger/{symbol}")
+@app.get("/api/v1/indicators/bollinger/{symbol}", dependencies=[Depends(get_current_user_from_token)])
 async def get_bollinger_endpoint(
     symbol: str,
     interval: str = Query("1h"),
@@ -420,348 +420,101 @@ async def get_bollinger_endpoint(
 
 @app.get("/api/v1/strategies")
 async def get_strategies():
-    """Get all available strategies."""
-    # For now, return hardcoded strategies
-    # Later, fetch from database
+    """List the strategies the bots can run (signals.STRATEGY_MAP).
+
+    win_rate / total_trades / profit_factor stay null until they come from a
+    real backtest. Run one with POST /api/v1/backtest; do not type numbers in.
+    """
+    untested = {"win_rate": None, "total_trades": None, "profit_factor": None}
     return [
         {
             "id": 1,
             "name": "RSI Oversold/Overbought",
-            "description": "Buy when RSI drops below 30, sell when RSI rises above 70.",
+            "description": "Buy when RSI(14) crosses below 30, sell when it crosses above 70.",
             "timeframe": "1h",
-            "win_rate": 62.5,
-            "total_trades": 87,
-            "profit_factor": 1.45,
             "is_active": True,
-            "indicators": ["RSI(14)"]
+            "indicators": ["RSI(14)"],
+            **untested,
         },
         {
             "id": 2,
             "name": "MACD Crossover",
-            "description": "Buy when MACD crosses above signal line, sell when it crosses below.",
+            "description": "Buy when MACD crosses above its signal line, sell when it crosses below.",
             "timeframe": "4h",
-            "win_rate": 58.3,
-            "total_trades": 112,
-            "profit_factor": 1.32,
             "is_active": True,
-            "indicators": ["MACD(12,26,9)"]
+            "indicators": ["MACD(12,26,9)"],
+            **untested,
         },
         {
             "id": 3,
             "name": "Bollinger Bands Breakout",
-            "description": "Buy when price touches lower band, sell when it touches upper band.",
+            "description": "Buy when price crosses below the lower band, sell when it crosses above the upper band.",
             "timeframe": "1h",
-            "win_rate": 55.8,
-            "total_trades": 95,
-            "profit_factor": 1.28,
             "is_active": True,
-            "indicators": ["BB(20,2)"]
+            "indicators": ["BB(20,2)"],
+            **untested,
         },
         {
             "id": 4,
             "name": "SMA Crossover (20/50)",
             "description": "Buy when SMA(20) crosses above SMA(50), sell when it crosses below.",
             "timeframe": "1h",
-            "win_rate": 65.2,
-            "total_trades": 45,
-            "profit_factor": 1.78,
             "is_active": True,
-            "indicators": ["SMA(20)", "SMA(50)"]
-        }
+            "indicators": ["SMA(20)", "SMA(50)"],
+            **untested,
+        },
     ]
 
 # ============================================
 # BACKTESTING ENDPOINT
 # ============================================
 
-from datetime import datetime, timedelta
-import pandas as pd
-import numpy as np
-from market_data import get_or_fetch_market_data
-from strategies import analyze_symbol
-
-class BacktestEngine:
-    @staticmethod
-    def run_backtest(symbol, strategy_id, timeframe, start_date, end_date, initial_balance=10000):
-        """Run a backtest on a strategy."""
-        
-        # Fetch historical data
-        data = get_or_fetch_market_data(symbol, timeframe, 500)
-        if not data or len(data) < 50:
-            return {"error": "Insufficient data for backtesting"}
-        
-        # Convert to DataFrame
-        df = pd.DataFrame(data)
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
-        df.set_index('timestamp', inplace=True)
-        df.sort_index(inplace=True)
-        
-        # Filter by date range
-        start = pd.to_datetime(start_date)
-        end = pd.to_datetime(end_date)
-        df = df[(df.index >= start) & (df.index <= end)]
-        
-        if len(df) < 20:
-            return {"error": "Not enough data in date range"}
-        
-        # Get strategy signal function based on strategy_id
-        signal_func = get_strategy_by_id(strategy_id)
-        
-        # Run backtest
-        trades = []
-        balance = initial_balance
-        position = 0
-        entry_price = 0
-        equity_curve = []
-        stop_loss = None
-        take_profit = None
-        
-        for i in range(len(df)):
-            price = df.iloc[i]['close']
-            timestamp = df.index[i]
-            
-            # Check if position is open and should be closed
-            if position != 0:
-                # Check stop loss / take profit
-                if stop_loss and take_profit:
-                    if position == 1:  # Long
-                        if price <= stop_loss or price >= take_profit:
-                            # Close position
-                            pnl = (price - entry_price) * position * 1000
-                            balance += pnl
-                            trades.append({
-                                'entry_time': entry_time,
-                                'exit_time': timestamp,
-                                'action': 'CLOSE',
-                                'entry_price': entry_price,
-                                'exit_price': price,
-                                'pnl': pnl,
-                                'balance': balance
-                            })
-                            position = 0
-                            entry_price = 0
-                            stop_loss = None
-                            take_profit = None
-                    elif position == -1:  # Short
-                        if price >= stop_loss or price <= take_profit:
-                            pnl = (entry_price - price) * abs(position) * 1000
-                            balance += pnl
-                            trades.append({
-                                'entry_time': entry_time,
-                                'exit_time': timestamp,
-                                'action': 'CLOSE',
-                                'entry_price': entry_price,
-                                'exit_price': price,
-                                'pnl': pnl,
-                                'balance': balance
-                            })
-                            position = 0
-                            entry_price = 0
-                            stop_loss = None
-                            take_profit = None
-            
-            # Check for new signal
-            if position == 0 and i >= 20:
-                try:
-                    signal = signal_func(df.iloc[:i])
-                    if signal and signal.get('action') in ['BUY', 'SELL']:
-                        action = signal['action']
-                        entry_price = price
-                        entry_time = timestamp
-                        
-                        # Set position
-                        if action == 'BUY':
-                            position = 1
-                        else:
-                            position = -1
-                        
-                        # Set stop loss and take profit (2% stop, 4% take profit)
-                        if action == 'BUY':
-                            stop_loss = price * 0.98
-                            take_profit = price * 1.04
-                        else:
-                            stop_loss = price * 1.02
-                            take_profit = price * 0.96
-                        
-                        trades.append({
-                            'entry_time': entry_time,
-                            'exit_time': None,
-                            'action': action,
-                            'entry_price': entry_price,
-                            'exit_price': None,
-                            'pnl': None,
-                            'balance': balance
-                        })
-                except Exception as e:
-                    # Skip errors in signal generation
-                    pass
-            
-            # Record equity
-            current_balance = balance
-            if position != 0:
-                if position == 1:
-                    current_balance = balance + (price - entry_price) * position * 1000
-                else:
-                    current_balance = balance + (entry_price - price) * abs(position) * 1000
-            
-            equity_curve.append({
-                'timestamp': timestamp.isoformat(),
-                'balance': current_balance
-            })
-        
-        # Calculate metrics
-        total_trades = len([t for t in trades if t.get('action') == 'CLOSE'])
-        winning_trades = len([t for t in trades if t.get('action') == 'CLOSE' and t.get('pnl', 0) > 0])
-        losing_trades = len([t for t in trades if t.get('action') == 'CLOSE' and t.get('pnl', 0) <= 0])
-        
-        win_rate = (winning_trades / total_trades * 100) if total_trades > 0 else 0
-        
-        # Calculate profit factor
-        total_profit = sum([t.get('pnl', 0) for t in trades if t.get('action') == 'CLOSE' and t.get('pnl', 0) > 0])
-        total_loss = abs(sum([t.get('pnl', 0) for t in trades if t.get('action') == 'CLOSE' and t.get('pnl', 0) < 0]))
-        profit_factor = total_profit / total_loss if total_loss > 0 else 0
-        
-        # Calculate max drawdown
-        max_balance = initial_balance
-        max_drawdown = 0
-        for eq in equity_curve:
-            if eq['balance'] > max_balance:
-                max_balance = eq['balance']
-            drawdown = (max_balance - eq['balance']) / max_balance * 100
-            if drawdown > max_drawdown:
-                max_drawdown = drawdown
-        
-        final_balance = equity_curve[-1]['balance'] if equity_curve else initial_balance
-        total_return = (final_balance - initial_balance) / initial_balance * 100
-        
-        return {
-            'strategy_id': strategy_id,
-            'symbol': symbol,
-            'timeframe': timeframe,
-            'start_date': start_date,
-            'end_date': end_date,
-            'initial_balance': initial_balance,
-            'final_balance': final_balance,
-            'total_return': total_return,
-            'total_trades': total_trades,
-            'winning_trades': winning_trades,
-            'losing_trades': losing_trades,
-            'win_rate': win_rate,
-            'profit_factor': profit_factor,
-            'max_drawdown': max_drawdown,
-            'total_profit': total_profit,
-            'total_loss': total_loss,
-            'trades': trades,
-            'equity_curve': equity_curve
-        }
+from datetime import timedelta
+import backtest as backtest_engine
 
 
-def get_strategy_by_id(strategy_id):
-    """Return the signal function for a strategy ID."""
-    strategies = {
-        1: rsi_strategy,
-        2: macd_strategy,
-        3: bollinger_strategy,
-        4: sma_crossover_strategy,
-    }
-    return strategies.get(strategy_id, rsi_strategy)
-
-
-# Strategy Signal Functions
-def rsi_strategy(df):
-    """RSI Oversold/Overbought Strategy."""
-    from indicators import calculate_rsi
-    if len(df) < 14:
-        return {"action": "HOLD"}
-    
-    rsi = calculate_rsi(df['close'], 14)
-    if rsi.iloc[-1] < 30:
-        return {"action": "BUY"}
-    elif rsi.iloc[-1] > 70:
-        return {"action": "SELL"}
-    return {"action": "HOLD"}
-
-
-def macd_strategy(df):
-    """MACD Crossover Strategy."""
-    from indicators import calculate_macd
-    if len(df) < 26:
-        return {"action": "HOLD"}
-    
-    macd, signal, hist = calculate_macd(df['close'])
-    if macd.iloc[-1] > signal.iloc[-1] and macd.iloc[-2] <= signal.iloc[-2]:
-        return {"action": "BUY"}
-    elif macd.iloc[-1] < signal.iloc[-1] and macd.iloc[-2] >= signal.iloc[-2]:
-        return {"action": "SELL"}
-    return {"action": "HOLD"}
-
-
-def bollinger_strategy(df):
-    """Bollinger Bands Breakout Strategy."""
-    from indicators import calculate_bollinger_bands
-    if len(df) < 20:
-        return {"action": "HOLD"}
-    
-    upper, middle, lower = calculate_bollinger_bands(df['close'])
-    price = df['close'].iloc[-1]
-    
-    if price < lower.iloc[-1]:
-        return {"action": "BUY"}
-    elif price > upper.iloc[-1]:
-        return {"action": "SELL"}
-    return {"action": "HOLD"}
-
-
-def sma_crossover_strategy(df):
-    """SMA Crossover Strategy."""
-    from indicators import calculate_sma
-    if len(df) < 200:
-        return {"action": "HOLD"}
-    
-    sma_50 = calculate_sma(df['close'], 50)
-    sma_200 = calculate_sma(df['close'], 200)
-    
-    if sma_50.iloc[-1] > sma_200.iloc[-1] and sma_50.iloc[-2] <= sma_200.iloc[-2]:
-        return {"action": "BUY"}
-    elif sma_50.iloc[-1] < sma_200.iloc[-1] and sma_50.iloc[-2] >= sma_200.iloc[-2]:
-        return {"action": "SELL"}
-    return {"action": "HOLD"}
-
-
-# ✅ Add this Pydantic model
 class BacktestRequest(BaseModel):
     strategy_id: int
     symbol: str
     timeframe: str = "1h"
     start_date: str = None
     end_date: str = None
-    initial_balance: float = 10000
+    initial_balance: float = Field(10000, gt=0)
+    lot_size: float = Field(0.1, gt=0, le=100)
+    stop_loss_pips: int = Field(50, gt=0)
+    take_profit_pips: int = Field(100, gt=0)
+    min_confidence: float = Field(0.6, ge=0, le=1)
+    spread_pips: float = Field(None, ge=0)
+
 
 @app.post("/api/v1/backtest")
-async def run_backtest(request: BacktestRequest):  # ✅ Use request body
-    """Run a backtest on a strategy."""
+async def run_backtest(
+    request: BacktestRequest,
+    current_user: dict = Depends(get_current_user_from_token)
+):
+    """Backtest one of the bot strategies on real history (see backtest.py for assumptions)."""
+    start_date = request.start_date or (datetime.utcnow() - timedelta(days=180)).strftime("%Y-%m-%d")
+    end_date = request.end_date or datetime.utcnow().strftime("%Y-%m-%d")
     try:
-        if not request.start_date:
-            request.start_date = (datetime.now() - timedelta(days=180)).strftime("%Y-%m-%d")
-        if not request.end_date:
-            request.end_date = datetime.now().strftime("%Y-%m-%d")
-        
-        result = BacktestEngine.run_backtest(
+        result = backtest_engine.run_backtest(
             symbol=request.symbol,
             strategy_id=request.strategy_id,
             timeframe=request.timeframe,
-            start_date=request.start_date,
-            end_date=request.end_date,
-            initial_balance=request.initial_balance
+            start_date=start_date,
+            end_date=end_date,
+            initial_balance=request.initial_balance,
+            lot_size=request.lot_size,
+            stop_loss_pips=request.stop_loss_pips,
+            take_profit_pips=request.take_profit_pips,
+            min_confidence=request.min_confidence,
+            spread_pips=request.spread_pips,
         )
-        
-        if result.get('error'):
-            raise HTTPException(status_code=400, detail=result['error'])
-        
-        return result
-        
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=503, detail=f"Backtest failed: {e}")
+
+    if result.get('error'):
+        raise HTTPException(status_code=400, detail=result['error'])
+    return result
 
 
 # ============================================
@@ -910,7 +663,7 @@ async def start_bot(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Start a bot."""
-    result = bot_scheduler.start_bot(bot_id)
+    result = bot_scheduler.start_bot(bot_id, current_user['id'])
     
     if 'error' in result:
         raise HTTPException(404, result['error'])
@@ -924,7 +677,7 @@ async def stop_bot(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Stop a bot."""
-    result = bot_scheduler.stop_bot(bot_id)
+    result = bot_scheduler.stop_bot(bot_id, current_user['id'])
     
     if 'error' in result:
         raise HTTPException(404, result['error'])
@@ -1045,6 +798,7 @@ async def get_dashboard(
     """Get all dashboard data in one call."""
     from orders import OrderManager
     from bot_scheduler import bot_scheduler
+    from paper_account import PaperAccountManager
     
     try:
         # Get positions
@@ -1056,28 +810,32 @@ async def get_dashboard(
         # Get bots
         bots = bot_scheduler.get_all_bots(current_user['id'])
         
-        # Calculate metrics
-        total_pnl = sum(float(p['pnl'] or 0) for p in positions)
+        # Paper account: real balance and closed-trade stats
+        # (orders.close_position -> PaperAccountManager.update_balance keeps these)
+        account = PaperAccountManager.get_or_create(current_user['id'])
+
+        open_pnl = sum(float(p['pnl'] or 0) for p in positions)
+        realized_pnl = account['balance'] - account['starting_balance']
         open_positions = len(positions)
         active_bots = len([b for b in bots if b['status'] == 'RUNNING'])
-        
-        # Closed trades from recent orders (approximation)
-        closed_trades = [o for o in orders if o['status'] == 'FILLED']
-        total_trades = len(closed_trades)
-        
-        # Win rate: count FILLED orders with profit (approximation via positions)
-        # In the future we should track closed positions with P&L
-        winning = sum(1 for p in positions if float(p['pnl'] or 0) > 0)
-        win_rate = (winning / open_positions * 100) if open_positions > 0 else 0
-        
+
+        # Win rate over CLOSED trades only (open positions don't count yet)
+        closed_trades = account['total_trades'] or 0
+        winning = account['winning_trades'] or 0
+        win_rate = (winning / closed_trades * 100) if closed_trades > 0 else 0
+
         return {
             "portfolio": {
-                "total_pnl": total_pnl,
+                "total_pnl": realized_pnl + open_pnl,
+                "realized_pnl": realized_pnl,
+                "open_pnl": open_pnl,
                 "open_positions": open_positions,
                 "active_bots": active_bots,
-                "total_trades": total_trades,
+                "total_trades": closed_trades,
+                "winning_trades": winning,
                 "win_rate": win_rate,
-                "balance": 10000.0,  # placeholder until we track balance
+                "balance": account['balance'],
+                "equity": account['balance'] + open_pnl,
             },
             "positions": positions[:5],  # top 5
             "bots": bots,
@@ -1145,7 +903,7 @@ async def get_market_overview(
 # MT5 BRIDGE
 # ============================================
 
-@app.get("/api/v1/mt-bridge/status")
+@app.get("/api/v1/mt-bridge/status", dependencies=[Depends(get_current_user_from_token)])
 async def mt_bridge_status():
     """Check MT5 bridge connection status."""
     return {
@@ -1157,7 +915,7 @@ async def mt_bridge_status():
     }
 
 
-@app.get("/api/v1/mt-bridge/account")
+@app.get("/api/v1/mt-bridge/account", dependencies=[Depends(get_current_user_from_token)])
 async def mt_bridge_account():
     """Get live account info from MT5."""
     result = await mt_bridge.get_account_info()
@@ -1166,7 +924,7 @@ async def mt_bridge_account():
     return result
 
 
-@app.get("/api/v1/mt-bridge/positions")
+@app.get("/api/v1/mt-bridge/positions", dependencies=[Depends(get_current_user_from_token)])
 async def mt_bridge_positions():
     """Get live positions from MT5."""
     result = await mt_bridge.get_positions()
@@ -1195,7 +953,7 @@ async def get_account(
 
 @app.post("/api/v1/account/reset")
 async def reset_account(
-    new_balance: float = 10000.00,
+    new_balance: float = Query(10000.00, gt=0, le=10_000_000),
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Reset the paper account to a starting balance."""

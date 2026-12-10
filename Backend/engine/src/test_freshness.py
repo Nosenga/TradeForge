@@ -1,33 +1,95 @@
-"""
-Test the full market data pipeline:
-1. First call triggers a fetch (cleanup + insert + cooldown starts)
-2. Second call immediately after should hit cooldown
-3. Third call after waiting should fetch again
-"""
-import time
-from market_data import get_or_fetch_market_data
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
 
-print("=" * 60)
-print("TEST 1: First call (should fetch)")
-print("=" * 60)
-data1 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data1)} candles")
-print(f"→ Latest: {data1[0]['timestamp']} close={data1[0]['close']}")
+import pandas as pd
+import pytest
 
-print()
-print("=" * 60)
-print("TEST 2: Immediate second call (should hit cooldown)")
-print("=" * 60)
-data2 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data2)} candles")
-print(f"→ Latest: {data2[0]['timestamp']} close={data2[0]['close']}")
 
-print()
-print("=" * 60)
-print("TEST 3: Wait 35s then call again (should fetch)")
-print("=" * 60)
-print("Waiting 35 seconds...")
-time.sleep(35)
-data3 = get_or_fetch_market_data("EURUSD", "1h", 100)
-print(f"→ Returned {len(data3)} candles")
-print(f"→ Latest: {data3[0]['timestamp']} close={data3[0]['close']}")
+@pytest.fixture
+def market_data_module(monkeypatch):
+    import psycopg2.pool
+
+    monkeypatch.setattr(psycopg2.pool, "SimpleConnectionPool", lambda *args, **kwargs: None)
+
+    import market_data
+
+    return market_data
+
+
+def _cached_rows(age):
+    newest = datetime.now(timezone.utc) - age
+    older = newest - timedelta(hours=1)
+    return [
+        {
+            "timestamp": newest.isoformat(),
+            "open": 1.0,
+            "high": 1.01,
+            "low": 0.99,
+            "close": 1.005,
+            "volume": 1000.0,
+        },
+        {
+            "timestamp": older.isoformat(),
+            "open": 1.0,
+            "high": 1.01,
+            "low": 0.99,
+            "close": 1.005,
+            "volume": 1000.0,
+        },
+    ]
+
+
+def _fetched_frame():
+    return pd.DataFrame({
+        "timestamp": [pd.Timestamp("2025-01-01T00:00:00")],
+        "open": [1.0],
+        "high": [1.01],
+        "low": [0.99],
+        "close": [1.005],
+        "volume": [1000.0],
+    })
+
+
+def test_fresh_cached_data_is_returned_without_fetch(monkeypatch, market_data_module):
+
+    fixed_now = pd.Timestamp("2025-01-01T12:00:00")
+    monkeypatch.setattr(market_data_module, "_utc_now", lambda: fixed_now)
+    newest = fixed_now - timedelta(hours=1)
+    older = newest - timedelta(hours=1)
+    fresh_rows = [
+        {"timestamp": newest.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+        {"timestamp": older.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+    ]
+    get_market_data = Mock(return_value=fresh_rows)
+    fetch_ohlcv = Mock()
+    monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
+    monkeypatch.setattr(market_data_module, "fetch_ohlcv", fetch_ohlcv)
+
+    result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=2)
+
+    assert result == fresh_rows
+    fetch_ohlcv.assert_not_called()
+
+
+def test_stale_cached_data_triggers_fetch(monkeypatch, market_data_module):
+
+    fixed_now = pd.Timestamp("2025-01-01T12:00:00")
+    monkeypatch.setattr(market_data_module, "_utc_now", lambda: fixed_now)
+
+    newest = fixed_now - timedelta(hours=3)
+    older = newest - timedelta(hours=1)
+    stale_rows = [
+        {"timestamp": newest.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+        {"timestamp": older.isoformat(), "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005, "volume": 1000.0},
+    ]
+    get_market_data = Mock(return_value=stale_rows)
+    fetch_ohlcv = Mock(return_value=_fetched_frame())
+    monkeypatch.setattr(market_data_module, "_last_fetch_times", {})
+    monkeypatch.setattr(market_data_module, "get_market_data", get_market_data)
+    monkeypatch.setattr(market_data_module, "fetch_ohlcv", fetch_ohlcv)
+    monkeypatch.setattr(market_data_module, "save_market_data", Mock())
+
+    result = market_data_module.get_or_fetch_market_data("EURUSD", "1h", limit=2)
+
+    assert len(result) == 1
+    fetch_ohlcv.assert_called_once_with("EURUSD", "1h", 2)

@@ -49,13 +49,11 @@ const IndicatorChart: React.FC<IndicatorChartProps> = ({
   const rsiChartRef = useRef<IChartApi | null>(null);
   const macdChartRef = useRef<IChartApi | null>(null);
   
-  const [symbol, setSymbol] = useState(initialSymbol);
-  const [timeframe, setTimeframe] = useState(initialTimeframe);
+  const [symbol] = useState(initialSymbol);
+  const [timeframe] = useState(initialTimeframe);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const symbols = ['EURUSD', 'GBPUSD', 'BTCUSD'];
-  const timeframes = ['1h', '4h', '1d'];
 
   // Main effect for fetching and rendering
   useEffect(() => {

@@ -1,4 +1,3 @@
-import React from 'react';
 import { CheckCircle, XCircle, Info, AlertTriangle } from 'lucide-react';
 
 export const ToastSuccess = ({ message }: { message: string }) => (
