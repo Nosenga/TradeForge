@@ -40,15 +40,40 @@ def _load():
 
 
 def broker_symbol(symbol: str) -> str:
-    """EURUSD -> EURUSD + optional broker suffix (MT5_SYMBOL_SUFFIX, e.g. 'b' or '.raw')."""
-    return symbol.upper() + os.getenv("MT5_SYMBOL_SUFFIX", "")
+    """TradeForge name -> broker name.
+
+    MT5_SYMBOL_MAP wins for single symbols (e.g. "BTCUSD=BTCUSD.x,XAUUSD=GOLD");
+    otherwise MT5_SYMBOL_SUFFIX is appended (e.g. 'b' or '.raw').
+    """
+    symbol = symbol.upper()
+    for pair in os.getenv("MT5_SYMBOL_MAP", "").split(","):
+        if "=" in pair:
+            ours, theirs = (s.strip() for s in pair.split("=", 1))
+            if ours.upper() == symbol and theirs:
+                return theirs
+    return symbol + os.getenv("MT5_SYMBOL_SUFFIX", "")
+
+
+def find_symbols(search: str = "") -> list:
+    """Broker symbol names containing `search` (to fill in MT5_SYMBOL_MAP)."""
+    mt5 = ensure_connected()
+    pattern = f"*{search.upper()}*" if search else "*"
+    rows = mt5.symbols_get(group=pattern) or ()
+    return [{"name": s.name, "description": getattr(s, "description", ""),
+             "visible": bool(getattr(s, "visible", False))} for s in rows][:200]
+
+
+def ensure_connected():
+    """Return the MetaTrader5 module, connected to the open terminal."""
+    mt5 = _load()
+    if mt5.terminal_info() is None and not mt5.initialize():
+        raise RuntimeError(f"Could not reach the MT5 terminal: {mt5.last_error()}. "
+                           "Is MetaTrader 5 open and logged in?")
+    return mt5
 
 
 def connect() -> dict:
-    mt5 = _load()
-    if not mt5.initialize():
-        raise RuntimeError(f"Could not reach the MT5 terminal: {mt5.last_error()}. "
-                           "Is MetaTrader 5 open and logged in?")
+    ensure_connected()
     return account()
 
 

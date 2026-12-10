@@ -867,7 +867,9 @@ async def get_market_overview(
     from market_data import get_or_fetch_market_data
     from strategies import analyze_symbol
     
-    symbols = ['EURUSD', 'GBPUSD', 'BTCUSD']
+    # Your symbols (set OVERVIEW_SYMBOLS in .env to change; BTC only if your broker offers it)
+    symbols = [s.strip().upper() for s in
+               os.getenv("OVERVIEW_SYMBOLS", "EURUSD,GBPUSD,USDJPY,XAUUSD").split(",") if s.strip()]
     result = []
     
     for symbol in symbols:
@@ -994,6 +996,15 @@ async def mt5_order(request: MT5OrderRequest, current_user: dict = Depends(requi
     if not result.get("success"):
         raise HTTPException(400, result.get("reason", "Order refused"))
     return result
+
+
+@app.get("/api/v1/mt5/symbols")
+async def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5_owner)):
+    """List the broker's symbol names, e.g. ?search=BTC, to set MT5_SYMBOL_MAP."""
+    try:
+        return {"symbols": mt5_executor.find_symbols(search)}
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
 
 
 @app.post("/api/v1/mt5/close-all")

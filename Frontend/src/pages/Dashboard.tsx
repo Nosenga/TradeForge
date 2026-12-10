@@ -300,7 +300,7 @@ const Dashboard: React.FC = () => {
 
                   <div className="flex items-baseline gap-2 mb-3">
                     <span className="text-text-primary text-xl font-mono font-bold">
-                      ${market.price.toFixed(market.symbol === 'BTCUSD' ? 2 : 5)}
+                      ${market.price.toFixed(market.symbol.includes('JPY') ? 3 : ['XAUUSD', 'BTCUSD'].includes(market.symbol) ? 2 : 5)}
                     </span>
                     <span className={`text-sm font-mono font-medium ${
                       isUp ? 'text-trade-green' : 'text-trade-red'

@@ -28,8 +28,8 @@
 
 ## Decision: Market Data Provider
 
-**Date:** 2026-08-21  
-**Status:** ⏳ Pending
+**Date:** 2026-08-21 (updated 2026-12-10)  
+**Status:** ✅ Accepted: MT5 terminal via the MetaTrader5 package (`MARKET_DATA_PROVIDER=mt5`), Twelve Data kept as an option. The TradeForge Twelve Data keys are dead, and the one working key belongs to SignalForge.
 
 **Context:** We need live and historical OHLCV data for multiple symbols.
 

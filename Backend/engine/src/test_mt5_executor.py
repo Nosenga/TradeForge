@@ -22,6 +22,7 @@ def make_fake(trade_mode=0, positions=(), deals=(), retcode=10009):
     m.ORDER_FILLING_FOK, m.ORDER_FILLING_IOC, m.ORDER_FILLING_RETURN = 0, 1, 2
     m.sent = []
     m.initialize = lambda: True
+    m.terminal_info = lambda: None
     m.shutdown = lambda: None
     m.last_error = lambda: (0, "fake")
     m.account_info = lambda: NS(login=1, server="HFM-Demo", currency="USD", trade_mode=trade_mode,
@@ -132,3 +133,18 @@ def test_sell_pips_use_bid(ex, monkeypatch):
                    stop_loss_pips=50, take_profit_pips=100, limits=LIMITS)
     req = fake.sent[0]
     assert req["sl"] == pytest.approx(1.1050) and req["tp"] == pytest.approx(1.0900)
+
+
+def test_symbol_map_beats_suffix(ex, monkeypatch):
+    monkeypatch.setenv("MT5_SYMBOL_SUFFIX", "b")
+    monkeypatch.setenv("MT5_SYMBOL_MAP", "BTCUSD=BTCUSD.x, XAUUSD=GOLD")
+    assert ex.broker_symbol("btcusd") == "BTCUSD.x"
+    assert ex.broker_symbol("XAUUSD") == "GOLD"
+    assert ex.broker_symbol("EURUSD") == "EURUSDb"
+
+
+def test_find_symbols(ex, monkeypatch):
+    fake = make_fake()
+    fake.symbols_get = lambda group: (NS(name="BTCUSD.x", description="Bitcoin", visible=False),) if group == "*BTC*" else ()
+    use(ex, monkeypatch, fake)
+    assert ex.find_symbols("btc") == [{"name": "BTCUSD.x", "description": "Bitcoin", "visible": False}]
