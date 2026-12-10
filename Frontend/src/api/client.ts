@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE_URL = `http://${window.location.hostname}:8000`;
+// Set VITE_API_URL in Frontend/.env (e.g. http://127.0.0.1:8001) to use another port.
+const API_BASE_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000`;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -87,6 +88,7 @@ export const bots = {
     stop_loss_pips: number;
     take_profit_pips: number;
     min_confidence: number;
+    execution_mode?: 'PAPER' | 'MT5';
   }) => api.post('/api/v1/bots/create', data),
   
   // Start a bot

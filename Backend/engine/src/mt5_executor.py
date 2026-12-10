@@ -120,10 +120,22 @@ def _filling_mode(mt5, info) -> int:
     return mt5.ORDER_FILLING_RETURN
 
 
+def pip_size(symbol: str) -> float:
+    """Same rule as bot_scheduler.pip_size: 0.01 for gold and JPY pairs, else 0.0001."""
+    symbol = symbol.upper()
+    return 0.01 if symbol == "XAUUSD" or "JPY" in symbol else 0.0001
+
+
 def place_order(symbol: str, action: str, lot_size: float,
                 stop_loss: Optional[float], take_profit: Optional[float] = None,
-                limits: Optional[risk_guard.RiskLimits] = None) -> dict:
-    """Send a market order after the risk guard says yes. Returns a result dict, never raises on refusal."""
+                limits: Optional[risk_guard.RiskLimits] = None,
+                stop_loss_pips: Optional[int] = None,
+                take_profit_pips: Optional[int] = None) -> dict:
+    """Send a market order after the risk guard says yes. Returns a result dict, never raises on refusal.
+
+    Bots pass stop_loss_pips/take_profit_pips; the prices are then measured
+    from the live MT5 entry price (ask for BUY, bid for SELL).
+    """
     mt5 = _load()
     sym = broker_symbol(symbol)
     action = action.upper()
@@ -135,6 +147,13 @@ def place_order(symbol: str, action: str, lot_size: float,
     if tick is None:
         return {"success": False, "reason": f"No price for {sym}"}
     price = tick.ask if action == "BUY" else tick.bid
+
+    pip = pip_size(symbol)
+    sign = 1 if action == "BUY" else -1
+    if stop_loss is None and stop_loss_pips:
+        stop_loss = round(price - sign * stop_loss_pips * pip, 5)
+    if take_profit is None and take_profit_pips:
+        take_profit = round(price + sign * take_profit_pips * pip, 5)
 
     acc = account()
     decision = risk_guard.check_order(
@@ -165,7 +184,8 @@ def place_order(symbol: str, action: str, lot_size: float,
     if result.retcode != TRADE_RETCODE_DONE:
         return {"success": False, "reason": f"Broker rejected order: {result.retcode} {result.comment}"}
     return {"success": True, "ticket": result.order, "price": result.price,
-            "symbol": sym, "action": action, "lots": float(lot_size)}
+            "symbol": sym, "action": action, "lots": float(lot_size),
+            "stop_loss": float(stop_loss), "take_profit": float(take_profit) if take_profit else None}
 
 
 def close_all() -> dict:

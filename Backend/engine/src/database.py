@@ -378,6 +378,11 @@ def create_bots_table():
                     updated_at TIMESTAMP DEFAULT NOW()
                 )
             """)
+            # PAPER (simulated) or MT5 (demo account). Added later, so it is the last column.
+            cur.execute("""
+                ALTER TABLE bots
+                ADD COLUMN IF NOT EXISTS execution_mode VARCHAR(10) NOT NULL DEFAULT 'PAPER'
+            """)
             conn.commit()
             print("✅ Bots table created successfully")
         finally:

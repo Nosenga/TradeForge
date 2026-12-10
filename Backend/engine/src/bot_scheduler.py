@@ -44,7 +44,7 @@ class TradingBot:
     def __init__(self, bot_id: int, user_id: int, strategy_id: int, symbol: str,
                  timeframe: str, lot_size: float, risk_percent: float = 1.0,
                  stop_loss_pips: int = 50, take_profit_pips: int = 100,
-                 min_confidence: float = 0.6):
+                 min_confidence: float = 0.6, execution_mode: str = "PAPER"):
         self.bot_id = bot_id
         self.user_id = user_id
         self.strategy_id = strategy_id
@@ -55,6 +55,10 @@ class TradingBot:
         self.stop_loss_pips = stop_loss_pips
         self.take_profit_pips = take_profit_pips
         self.min_confidence = min_confidence
+        # PAPER (simulated, default) or MT5 (demo account via mt5_executor)
+        self.execution_mode = (execution_mode or "PAPER").upper()
+        # candle timestamp of the last MT5 order, so one signal = one order
+        self.last_traded_candle = None
         
         self.is_running = False
         self.last_signal_time = None
@@ -82,8 +86,12 @@ class BotScheduler:
     def create_bot(self, user_id: int, strategy_id: int, symbol: str,
                    timeframe: str = "1h", lot_size: float = 0.01,
                    risk_percent: float = 1.0, stop_loss_pips: int = 50,
-                   take_profit_pips: int = 100, min_confidence: float = 0.6) -> dict:
+                   take_profit_pips: int = 100, min_confidence: float = 0.6,
+                   execution_mode: str = "PAPER") -> dict:
         """Create and save a new bot."""
+        execution_mode = (execution_mode or "PAPER").upper()
+        if execution_mode not in ("PAPER", "MT5"):
+            return {"error": f"Unknown execution mode {execution_mode}"}
         with db_connection() as conn:
             cur = conn.cursor()
             try:
@@ -91,13 +99,13 @@ class BotScheduler:
                     INSERT INTO bots (
                         user_id, strategy_id, symbol, timeframe,
                         lot_size, risk_percent, stop_loss_pips,
-                        take_profit_pips, min_confidence, status
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        take_profit_pips, min_confidence, status, execution_mode
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id
                 """, (
                     user_id, strategy_id, symbol, timeframe,
                     lot_size, risk_percent, stop_loss_pips,
-                    take_profit_pips, min_confidence, "STOPPED"
+                    take_profit_pips, min_confidence, "STOPPED", execution_mode
                 ))
                 
                 bot_id = cur.fetchone()[0]
@@ -114,7 +122,8 @@ class BotScheduler:
                     risk_percent=risk_percent,
                     stop_loss_pips=stop_loss_pips,
                     take_profit_pips=take_profit_pips,
-                    min_confidence=min_confidence
+                    min_confidence=min_confidence,
+                    execution_mode=execution_mode
                 )
                 self.bots[bot_id] = bot
                 
@@ -122,7 +131,8 @@ class BotScheduler:
                     "bot_id": bot_id,
                     "status": "CREATED",
                     "symbol": symbol,
-                    "strategy_id": strategy_id
+                    "strategy_id": strategy_id,
+                    "execution_mode": execution_mode
                 }
                 
             except Exception as e:
@@ -285,8 +295,12 @@ class BotScheduler:
         """Process a single bot - check signal and manage positions."""
         bot.last_check = datetime.utcnow().isoformat()
 
-        # Step 0: Manage open positions first
-        await self._manage_open_positions(bot)
+        is_mt5 = bot.execution_mode == "MT5"
+
+        # Step 0: Manage open paper positions first. MT5 positions are managed
+        # by the broker (SL/TP sit on the order itself).
+        if not is_mt5:
+            await self._manage_open_positions(bot)
 
         # Step 1.1: Check if market is open for this symbol
         if not MarketHours.is_symbol_tradable(bot.symbol):
@@ -296,7 +310,7 @@ class BotScheduler:
         # ✅ Check kill-switch before any new activity
         self._reset_daily_loss_if_needed(bot)
 
-        if bot.daily_loss <= -bot.max_daily_loss:
+        if not is_mt5 and bot.daily_loss <= -bot.max_daily_loss:
             print(f"🛑 Bot {bot.bot_id}: Daily loss limit hit (${bot.daily_loss:.2f}). Stopping.")
             bot.is_running = False
             bot.status = "STOPPED"
@@ -336,6 +350,10 @@ class BotScheduler:
         
         if confidence < bot.min_confidence:
             print(f"⚠️  Bot {bot.bot_id}: Signal {action} below confidence threshold ({confidence:.2f} < {bot.min_confidence})")
+            return
+
+        if is_mt5:
+            self._execute_mt5(bot, signal, action)
             return
         
         # Step 3: Check if we already have a position for this symbol
@@ -401,7 +419,8 @@ class BotScheduler:
                     'min_confidence': float(row[9]),
                     'status': row[10],
                     'created_at': row[11],
-                    'updated_at': row[12]
+                    'updated_at': row[12],
+                    'execution_mode': (row[13] if len(row) > 13 and row[13] else 'PAPER')
                 } for row in rows]
             except Exception as e:
                 print(f"❌ Error getting bots: {e}")
@@ -428,7 +447,8 @@ class BotScheduler:
                         risk_percent=float(row[6]),
                         stop_loss_pips=row[7],
                         take_profit_pips=row[8],
-                        min_confidence=float(row[9])
+                        min_confidence=float(row[9]),
+                        execution_mode=(row[13] if len(row) > 13 and row[13] else "PAPER")
                     )
                     bot.status = row[10]
 
@@ -540,6 +560,46 @@ class BotScheduler:
             PaperAccountManager.update_equity(bot.user_id, open_pnl, used_margin)
         except Exception as e:
             print(f"❌ Error updating paper account for bot {bot.bot_id}: {e}")
+
+    def _execute_mt5(self, bot: TradingBot, signal: dict, action: str):
+        """Send a bot signal to the MT5 demo account.
+
+        Everything goes through mt5_executor.place_order, which runs the risk
+        guard first (kill switch, DEMO only, lot cap, max positions, daily
+        loss, stop loss). A refusal is logged, never retried on the same candle.
+        """
+        candle = signal.get("timestamp")
+        if candle and candle == bot.last_traded_candle:
+            return  # this candle's signal was already handled
+        bot.last_traded_candle = candle
+
+        try:
+            import mt5_executor
+            mt5_executor.connect()
+            result = mt5_executor.place_order(
+                bot.symbol, action, bot.lot_size,
+                stop_loss=None, take_profit=None,
+                stop_loss_pips=bot.stop_loss_pips,
+                take_profit_pips=bot.take_profit_pips,
+            )
+        except Exception as e:
+            result = {"success": False, "reason": f"MT5 unavailable: {e}"}
+
+        if result.get("success"):
+            bot.last_signal_time = datetime.utcnow().isoformat()
+            bot.last_signal_action = action
+            bot.trades_today += 1
+            print(f"✅ Bot {bot.bot_id}: MT5 {action} {bot.symbol} ticket {result.get('ticket')}")
+            self.log_bot_event(bot.bot_id, bot.user_id, "MT5_ORDER",
+                               f"{action} {bot.lot_size} {bot.symbol} @ {result.get('price')} "
+                               f"(ticket {result.get('ticket')})",
+                               symbol=bot.symbol, details=result)
+        else:
+            print(f"🛑 Bot {bot.bot_id}: MT5 order refused: {result.get('reason')}")
+            self.log_bot_event(bot.bot_id, bot.user_id, "MT5_REFUSED",
+                               result.get("reason", "refused"), symbol=bot.symbol,
+                               details={"action": action, **result})
+        return result
 
     @staticmethod
     def log_bot_event(bot_id, user_id, log_type, message, symbol=None, details=None):
