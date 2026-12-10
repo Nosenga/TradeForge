@@ -131,12 +131,12 @@ class BotScheduler:
             finally:
                 cur.close()
     
-    def start_bot(self, bot_id: int) -> dict:
-        """Start a bot."""
-        if bot_id not in self.bots:
+    def start_bot(self, bot_id: int, user_id: int = None) -> dict:
+        """Start a bot. When user_id is given, only that user's bot can be started."""
+        bot = self.bots.get(bot_id)
+        # Same message for 'missing' and 'not yours' so ids can't be probed
+        if bot is None or (user_id is not None and bot.user_id != user_id):
             return {"error": f"Bot {bot_id} not found"}
-        
-        bot = self.bots[bot_id]
         bot.is_running = True
         bot.status = "RUNNING"
         
@@ -152,12 +152,11 @@ class BotScheduler:
             "symbol": bot.symbol
         }
     
-    def stop_bot(self, bot_id: int) -> dict:
-        """Stop a bot."""
-        if bot_id not in self.bots:
+    def stop_bot(self, bot_id: int, user_id: int = None) -> dict:
+        """Stop a bot. When user_id is given, only that user's bot can be stopped."""
+        bot = self.bots.get(bot_id)
+        if bot is None or (user_id is not None and bot.user_id != user_id):
             return {"error": f"Bot {bot_id} not found"}
-        
-        bot = self.bots[bot_id]
         bot.is_running = False
         bot.status = "STOPPED"
         

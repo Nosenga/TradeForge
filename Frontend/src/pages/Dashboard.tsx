@@ -4,7 +4,6 @@ import { dashboard as dashboardApi, marketOverview, marketStatus, news as newsAp
 import { Skeleton, SkeletonStats } from '../components/Skeleton';
 import { 
   TrendingUp, 
-  TrendingDown, 
   Bot as BotIcon, 
   Activity, 
   DollarSign, 
@@ -14,7 +13,6 @@ import {
   Calendar,
   ArrowUpRight,
   ArrowDownRight,
-  LineChart,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
@@ -55,6 +53,9 @@ interface DashboardData {
     total_trades: number;
     win_rate: number;
     balance: number;
+    realized_pnl?: number;
+    open_pnl?: number;
+    equity?: number;
   };
   positions: Position[];
   bots: Bot[];
@@ -201,7 +202,7 @@ const Dashboard: React.FC = () => {
           
           {marketStatusData && (
             <div className="flex items-center gap-2 text-sm">
-              <span className={marketStatusData.forex_open ? 'status-dot-green' : 'status-dot-yellow'}></span>
+              <span className={`status-dot ${marketStatusData.forex_open ? 'status-dot-green' : 'status-dot-yellow'}`}></span>
               <span className={marketStatusData.forex_open ? 'text-trade-green' : 'text-trade-yellow'}>
                 {marketStatusData.status}
               </span>
@@ -220,6 +221,7 @@ const Dashboard: React.FC = () => {
           <p className={`stat-value ${portfolio.total_pnl >= 0 ? 'text-trade-green' : 'text-trade-red'}`}>
             {formatCurrency(portfolio.total_pnl)}
           </p>
+          <p className="text-text-tertiary text-xs mt-1">Balance {formatCurrency(portfolio.balance)}</p>
         </div>
 
         <div className="glass glass-hover p-5">
@@ -236,7 +238,10 @@ const Dashboard: React.FC = () => {
             <span className="stat-label">Win Rate</span>
           </div>
           <p className="stat-value">
-            {portfolio.win_rate.toFixed(0)}%
+            {portfolio.total_trades > 0 ? `${portfolio.win_rate.toFixed(0)}%` : '—'}
+          </p>
+          <p className="text-text-tertiary text-xs mt-1">
+            {portfolio.total_trades > 0 ? `of ${portfolio.total_trades} closed trades` : 'No closed trades yet'}
           </p>
         </div>
 

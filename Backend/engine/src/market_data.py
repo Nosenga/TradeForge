@@ -46,8 +46,73 @@ def format_symbol_for_api(symbol):
 API_KEY = os.getenv("TWELVE_DATA_API_KEY")
 BASE_URL = "https://api.twelvedata.com"
 
+
+# ---------------------------------------------------------------------------
+# Global Twelve Data budget (free tier: 8 credits per minute, 800 per day).
+#
+# The per-symbol cooldown further down stops repeat calls for ONE
+# symbol+timeframe, but with several symbols/timeframes active their sum can
+# still pass 8/min. This limiter counts EVERY real API call, from every caller,
+# in one place. It never waits (that would freeze the server): when the budget
+# is used up it raises, and callers fall back to cached data.
+# ---------------------------------------------------------------------------
+
+class RateLimitExceeded(Exception):
+    """Raised instead of calling Twelve Data when the free budget is used up."""
+
+
+class GlobalRateLimiter:
+    def __init__(self, per_minute: int, per_day: int):
+        self.per_minute = per_minute
+        self.per_day = per_day
+        self._calls = []          # timestamps of calls in the last 60 s
+        self._day = None          # UTC date the daily count belongs to
+        self._day_count = 0
+        self._lock = threading.Lock()
+
+    def try_acquire(self, now: float = None) -> bool:
+        """Reserve one call. False if it would break the minute or day limit."""
+        now = time.time() if now is None else now
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        with self._lock:
+            if today != self._day:
+                self._day, self._day_count = today, 0
+            self._calls = [t for t in self._calls if now - t < 60]
+            if len(self._calls) >= self.per_minute or self._day_count >= self.per_day:
+                return False
+            self._calls.append(now)
+            self._day_count += 1
+            return True
+
+    def seconds_until_free(self, now: float = None) -> float:
+        now = time.time() if now is None else now
+        with self._lock:
+            today = time.strftime("%Y-%m-%d", time.gmtime(now))
+            if today == self._day and self._day_count >= self.per_day:
+                return 86400 - (now % 86400)          # until UTC midnight
+            recent = [t for t in self._calls if now - t < 60]
+            if len(recent) < self.per_minute:
+                return 0.0
+            if not recent:                             # per_minute <= 0
+                return 60.0
+            return max(0.0, 60 - (now - min(recent)))
+
+
+# A sliding 60 s window of 8 can never put more than 8 calls in one calendar minute.
+twelve_data_limiter = GlobalRateLimiter(
+    per_minute=int(os.getenv("TWELVE_DATA_MAX_PER_MINUTE", "8")),
+    per_day=int(os.getenv("TWELVE_DATA_MAX_PER_DAY", "800")),
+)
+
 def fetch_ohlcv(symbol, interval="1h", outputsize=100):
     """Fetch OHLCV data from Twelve Data API."""
+    if not twelve_data_limiter.try_acquire():
+        wait = twelve_data_limiter.seconds_until_free()
+        raise RateLimitExceeded(
+            f"Twelve Data free budget used up; try again in {wait:.0f}s "
+            f"(limit {twelve_data_limiter.per_minute}/min, {twelve_data_limiter.per_day}/day)"
+        )
+
     td_interval = TWELVEDATA_INTERVAL_MAP.get(interval, interval)
     formatted_symbol = format_symbol_for_api(symbol)
     

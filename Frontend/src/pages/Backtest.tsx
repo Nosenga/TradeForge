@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Play } from 'lucide-react';
 import api from '../api/client';
 
 interface BacktestResult {
@@ -15,12 +14,16 @@ interface BacktestResult {
   winning_trades: number;
   losing_trades: number;
   win_rate: number;
-  profit_factor: number;
+  profit_factor: number | null;  // null when there were no losing trades
   max_drawdown: number;
   total_profit: number;
   total_loss: number;
   trades: any[];
   equity_curve: any[];
+  data_start?: string;
+  data_end?: string;
+  bars_tested?: number;
+  assumptions?: { lot_size: number; stop_loss_pips: number; take_profit_pips: number; spread_pips: number; fill: string };
 }
 
 interface Strategy {
@@ -218,16 +221,27 @@ const Backtest: React.FC = () => {
             <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
               <p className="text-gray-400 text-sm">Win Rate</p>
               <p className="text-2xl font-bold text-blue-400">
-                {result.win_rate.toFixed(1)}%
+                {result.total_trades > 0 ? `${result.win_rate.toFixed(1)}%` : '—'}
               </p>
+              <p className="text-gray-500 text-xs">{result.total_trades} trades</p>
             </div>
             <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
               <p className="text-gray-400 text-sm">Profit Factor</p>
               <p className="text-2xl font-bold text-white">
-                {result.profit_factor.toFixed(2)}
+                {result.profit_factor === null ? '—' : result.profit_factor.toFixed(2)}
               </p>
             </div>
           </div>
+
+          {result.data_start && result.assumptions && (
+            <p className="text-gray-500 text-xs">
+              Tested {result.bars_tested} candles from {new Date(result.data_start).toLocaleDateString()} to{' '}
+              {result.data_end ? new Date(result.data_end).toLocaleDateString() : ''}.{' '}
+              Lot {result.assumptions.lot_size}, SL {result.assumptions.stop_loss_pips} pips,
+              TP {result.assumptions.take_profit_pips} pips, spread {result.assumptions.spread_pips} pips.
+              Fills: {result.assumptions.fill}. Past results don't predict future ones.
+            </p>
+          )}
 
           {/* Equity Curve */}
           {result.equity_curve && result.equity_curve.length > 0 && (

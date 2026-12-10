@@ -85,12 +85,12 @@
 - [x] bcrypt downgrade (sha256_crypt → bcrypt)
 
 ### Critical (Open 🔴)
-- [ ] **`analyze_symbol` bypasses freshness check** — signal generation reads raw DB, never triggers fetch
-- [ ] **Rate limit exposure** — need per-symbol-timeframe cooldown for API calls
+- [x] **`analyze_symbol` bypasses freshness check** — now goes through `get_or_fetch_market_data`
+- [x] **Rate limit exposure** — per-symbol cooldown plus one global Twelve Data limiter (8/min, 800/day) in `market_data.py`
 
 ### Medium (Open 🟡)
-- [ ] Wire `strategy_id` to actual strategy logic (currently all bots use same voting)
-- [ ] Signals fire on every bar (should only fire on crossings)
+- [x] Wire `strategy_id` to actual strategy logic (`signals.run_strategy`)
+- [x] Signals fire on every bar (now crossings only)
 - [ ] MT bridge per-client routing (currently broadcasts to all)
 - [ ] Move JWT to httpOnly cookie (currently in localStorage)
 - [ ] Mobile responsive layout
@@ -102,6 +102,17 @@
 - [ ] Equity curve chart
 - [ ] Export trade history
 - [ ] `get_latest_price` freshness (may not matter for cache reads)
+
+### Scan fixes (2026-12-10)
+- [x] Removed made-up strategy win rates (API returns null until a real backtest; README + Strategies page updated)
+- [x] Bot start/stop now check the bot belongs to the caller
+- [x] Login required on market-data, signals, indicators, backtest and MT bridge routes
+- [x] Global Twelve Data limiter (8/min, 800/day, env-configurable)
+- [x] Backtester rewritten (`backtest.py`): bot strategy code, next-bar fills, spread, high/low SL/TP, per-symbol P&L, up to 5,000 candles
+- [x] Dashboard: real paper balance, win rate over closed trades
+- [x] Favicon file name, market-status dot class, `tsc` unused-variable errors, stray "Bot created!" toast in TradingChart
+- [ ] Delete `readme.txt` (junk) and unused `Frontend/src/App.css`
+- [ ] Before live MT5: WebSocket auth, per-client routing, lot/loss caps, credential storage decision
 
 ### Housekeeping
 - [x] requirements.txt updated

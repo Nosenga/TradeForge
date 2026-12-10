@@ -1,6 +1,6 @@
 # TradeForge
 
-A full-stack algorithmic trading platform with automated bots, real-time signals, backtesting, and cloud-ready deployment. Built from scratch with Python (FastAPI), React (TypeScript), and PostgreSQL (Supabase).
+A full-stack algorithmic trading platform with paper-trading bots, signals on closed candles, and backtesting. It runs locally today. Built from scratch with Python (FastAPI), React (TypeScript), and PostgreSQL (Supabase).
 
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.14-blue)
@@ -35,9 +35,9 @@ TradeForge is a complete, self-hosted algorithmic trading platform that:
 - **Analyzes** price action with 6 technical indicators (RSI, MACD, SMA, EMA, Bollinger Bands, ATR)
 - **Generates** BUY/SELL/HOLD signals with confidence scoring
 - **Backtests** strategies on historical data
-- **Runs** automated trading bots that execute orders and manage positions
+- **Runs** paper-trading bots that place simulated orders and manage positions (no live broker yet: the MT5 bridge is a skeleton)
 - **Manages** positions with automatic stop-loss and take-profit
-- **Tracks** P&L in real-time
+- **Tracks** P&L, refreshed every 60 seconds
 - **Stores** everything in a Supabase cloud PostgreSQL database
 
 Built for traders who want full control over their automation without paying monthly SaaS fees.
@@ -68,13 +68,13 @@ Built for traders who want full control over their automation without paying mon
   - RSI Oversold/Overbought
   - MACD Crossover
   - Bollinger Bands Breakout
-  - SMA Crossover (Golden Cross)
+  - SMA Crossover (20/50)
 - **Configurable parameters** per bot (lot size, SL/TP pips, min confidence)
 
 ### 🤖 Automated Trading Bots
 - **Create multiple bots** with different strategies/symbols
 - **Start/Stop/Delete** bots from the UI
-- **Auto-execute** trades when signals fire
+- **Auto-execute** paper trades when signals fire
 - **Position management** with automatic SL/TP checks every 60 seconds
 - **Persistence** across server restarts
 - **Real-time P&L** calculation
@@ -86,7 +86,8 @@ Built for traders who want full control over their automation without paying mon
 - **Bulk cleanup** to close all positions
 
 ### 📉 Backtesting
-- **Historical backtest** with any strategy + symbol + timeframe
+- **Historical backtest** of the same strategy code the bots run, on up to 5,000 recent candles (free Twelve Data limit)
+- **Realistic fills**: next-bar open, spread charged, SL/TP checked on candle highs and lows, per-symbol P&L
 - **Performance metrics**: total return, win rate, profit factor, max drawdown
 - **Equity curve** visualization
 - **Trade-by-trade history**
@@ -99,7 +100,7 @@ Built for traders who want full control over their automation without paying mon
 ### 🔐 Authentication
 - **JWT-based** login/registration
 - **Protected routes** for authenticated users
-- **Bcrypt** password hashing (switched to sha256_crypt for Python 3.14 compat)
+- **Bcrypt** password hashing (sha256_crypt fallback only if bcrypt can't be installed)
 
 ### 🎨 Modern UI
 - **Dark theme** with glass-morphism cards
@@ -285,17 +286,20 @@ Frontend will be available at https://localhost:5173
 
 ## 🔧 Environment Variables
 
-### Backend/engine/src/.env
+### Backend/engine/.env
 
+Copy `Backend/engine/.env.example` to `Backend/engine/.env` and fill it in. Never commit `.env`.
 
-**Twelve Data API** 
+**Twelve Data API**
 TWELVE_DATA_API_KEY=your_api_key_here
+TWELVE_DATA_MAX_PER_MINUTE=8 (optional; free plan limit, shared by every API call)
+TWELVE_DATA_MAX_PER_DAY=800 (optional)
 
 **PostgreSQL (Supabase)**
 DATABASE_URL=postgresql://postgres.xxxx:password@aws-0-region.pooler.supabase.com:5432/postgres
 
-**JWT (optional, has default)**
-SECRET_KEY=your_jwt_secret_key
+**JWT (required; the server refuses to start without it)**
+JWT_SECRET_KEY=generate with: python -c "import secrets; print(secrets.token_urlsafe(64))"
 
 ### Frontend/ .env
 
@@ -370,25 +374,19 @@ Interactive docs: ```https://localhost:8000/docs```
 
 ## 📈 Trading Strategies
 
+> **No win rates are listed on purpose.** Earlier versions of this README showed 56 to 65% win rates that were never produced by a backtest. Run the Backtest page (or `POST /api/v1/backtest`) for real numbers on your symbol and timeframe, and remember past results don't predict future ones.
+
 ### 1. RSI Oversold/Overbought
-- Entry: Buy when RSI < 30, Sell when RSI > 70
-- Best timeframe: 1h
-- Historical win rate: ~62%
+- Entry: Buy when RSI(14) crosses below 30, Sell when it crosses above 70
 
 ### 2. MACD Crossover
-- Entry: Buy on bullish crossover, Sell on bearish crossover
-- Best timeframe: 4h
-- Historical win rate: ~58%
+- Entry: Buy when MACD crosses above its signal line, Sell when it crosses below
 
 ### 3. Bollinger Bands Breakout
-- Entry: Buy at lower band touch, Sell at upper band touch
-- Best timeframe: 1h
-- Historical win rate: ~56%
+- Entry: Buy when price crosses below the lower band, Sell when it crosses above the upper band
 
-### 4. SMA Crossover (Golden Cross)
-- Entry: Buy when 50 SMA crosses above 200 SMA
-- Best timeframe: 1d
-- Historical win rate: ~65%
+### 4. SMA Crossover (20/50)
+- Entry: Buy when SMA(20) crosses above SMA(50), Sell when it crosses below
 
 ---
 ## 🤖 How the Bot Works
@@ -472,7 +470,7 @@ Interactive docs: ```https://localhost:8000/docs```
 *Interactive candlestick chart with RSI, MACD, and Bollinger Bands overlays*
 
 ### Strategies
-*Browse all 4 strategies with win rate, timeframe, and indicators*
+*Browse all 4 strategies with timeframe and indicators (win rates appear only from real backtests)*
 
 ### Backtesting
 *Run backtests with equity curve and trade-by-trade history*
