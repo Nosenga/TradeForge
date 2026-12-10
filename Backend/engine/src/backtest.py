@@ -25,10 +25,11 @@ import pandas as pd
 from signals import run_strategy
 from orders import calc_pnl
 from bot_scheduler import pip_size, compute_stop_and_target
-from market_data import fetch_ohlcv, TIMEFRAME_SECONDS, _filter_closed_candles
+from market_data import fetch_ohlcv, data_provider, TIMEFRAME_SECONDS, _filter_closed_candles
 
 BOT_WINDOW = 100          # candles per signal check, same as the bots
 MAX_API_CANDLES = 5000    # Twelve Data free tier max outputsize (1 credit)
+MAX_MT5_CANDLES = 20000   # MT5 terminal history is free; keep requests reasonable
 CACHE_SECONDS = 30 * 60   # reuse fetched history for 30 min (saves credits)
 
 # Typical retail spreads in pips. Override per request with spread_pips.
@@ -57,7 +58,8 @@ def load_history(symbol: str, timeframe: str) -> pd.DataFrame:
         if hit and time.time() - hit[0] < CACHE_SECONDS:
             return hit[1].copy()
 
-    df = fetch_ohlcv(symbol, timeframe, MAX_API_CANDLES)  # goes through the global limiter
+    count = MAX_MT5_CANDLES if data_provider() == "mt5" else MAX_API_CANDLES
+    df = fetch_ohlcv(symbol, timeframe, count)  # Twelve Data calls go through the global limiter
     rows = df.to_dict("records")
     rows = _filter_closed_candles(rows, timeframe)
     df = pd.DataFrame(rows)
@@ -111,8 +113,8 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     test_start = max(test_start, BOT_WINDOW)
 
     if len(df) - test_start < 20:
-        return {"error": "Not enough data in date range (the free API returns at most "
-                         f"{MAX_API_CANDLES} recent candles)"}
+        return {"error": "Not enough data in that date range. Try a more recent range "
+                         "(history is limited to the most recent candles available)."}
 
     pip = pip_size(symbol)
     spread = (DEFAULT_SPREAD_PIPS.get(symbol, 2.0) if spread_pips is None else float(spread_pips)) * pip

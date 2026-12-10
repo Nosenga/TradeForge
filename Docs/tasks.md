@@ -118,6 +118,7 @@
 - [x] Demo test: /mt5/status connected to HFM demo (DEMO, ZAR)
 - [x] Bots: per-bot mode PAPER (default) or MT5 demo; MT5 bots go through risk_guard, one order per candle, owner only
 - [x] Frontend API URL configurable (VITE_API_URL in Frontend/.env.local)
+- [x] Market data from MT5 (MARKET_DATA_PROVIDER=mt5): candles for bots, charts, signals and backtests; Twelve Data optional
 - [ ] Watch the first MT5 demo bot trades; then consider closing MT5 positions on opposite signals
 
 ### Housekeeping

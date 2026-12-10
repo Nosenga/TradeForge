@@ -44,11 +44,17 @@ def broker_symbol(symbol: str) -> str:
     return symbol.upper() + os.getenv("MT5_SYMBOL_SUFFIX", "")
 
 
-def connect() -> dict:
+def ensure_connected():
+    """Return the MetaTrader5 module, connected to the open terminal."""
     mt5 = _load()
-    if not mt5.initialize():
+    if mt5.terminal_info() is None and not mt5.initialize():
         raise RuntimeError(f"Could not reach the MT5 terminal: {mt5.last_error()}. "
                            "Is MetaTrader 5 open and logged in?")
+    return mt5
+
+
+def connect() -> dict:
+    ensure_connected()
     return account()
 
 

@@ -104,7 +104,20 @@ twelve_data_limiter = GlobalRateLimiter(
     per_day=int(os.getenv("TWELVE_DATA_MAX_PER_DAY", "800")),
 )
 
+def data_provider() -> str:
+    """'twelvedata' (default) or 'mt5', from MARKET_DATA_PROVIDER in .env."""
+    return os.getenv("MARKET_DATA_PROVIDER", "twelvedata").strip().lower()
+
+
 def fetch_ohlcv(symbol, interval="1h", outputsize=100):
+    """Candles, newest first, naive-UTC timestamps, from the configured provider."""
+    if data_provider() == "mt5":
+        import mt5_data  # free: reads the MT5 terminal open on this PC
+        return mt5_data.fetch_ohlcv(symbol, interval, outputsize)
+    return fetch_twelvedata(symbol, interval, outputsize)
+
+
+def fetch_twelvedata(symbol, interval="1h", outputsize=100):
     """Fetch OHLCV data from Twelve Data API."""
     if not twelve_data_limiter.try_acquire():
         wait = twelve_data_limiter.seconds_until_free()

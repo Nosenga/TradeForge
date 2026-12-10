@@ -290,8 +290,9 @@ Frontend will be available at https://localhost:5173
 
 Copy `Backend/engine/.env.example` to `Backend/engine/.env` and fill it in. Never commit `.env`.
 
-**Twelve Data API**
-TWELVE_DATA_API_KEY=your_api_key_here
+**Market data**
+MARKET_DATA_PROVIDER=mt5 (free: candles from the MT5 terminal open on this PC) or twelvedata
+TWELVE_DATA_API_KEY=your_api_key_here (only needed for twelvedata)
 TWELVE_DATA_MAX_PER_MINUTE=8 (optional; free plan limit, shared by every API call)
 TWELVE_DATA_MAX_PER_DAY=800 (optional)
 
