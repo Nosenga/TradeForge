@@ -22,5 +22,8 @@ bcrypt>=4.0.0
 # WebSocket (MT5 bridge)
 websockets>=12.0
 
+# MetaTrader 5 terminal API (free, official, Windows only)
+MetaTrader5>=5.0.45; sys_platform == "win32"
+
 # Testing
 pytest>=7.4.0

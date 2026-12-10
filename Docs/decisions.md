@@ -93,8 +93,8 @@
 
 ## Decision: Credential Storage
 
-**Date:** 2026-08-21  
-**Status:** ⏳ Pending
+**Date:** 2026-08-21 (updated 2026-12-10)  
+**Status:** ✅ Accepted: option 3. TradeForge stores no broker credentials. The MT5 terminal on the PC holds the login and Python drives it through the official MetaTrader5 package.
 
 **Context:** We need to store broker credentials (account numbers, passwords, API keys) for users.
 
@@ -151,3 +151,28 @@
 | Market Data Ingestion | ❌ | ✅ |
 | Trade History (Display) | ✅ (reads) | ✅ (writes) |
 | Admin Dashboard (Bot Health) | ✅ (reads) | ✅ (writes) |
+
+---
+
+## Decision: MetaTrader Connection + Live Safety
+
+**Date:** 2026-12-10  
+**Status:** ✅ Accepted (Godfrey chose option 1)
+
+**Context:** The WebSocket bridge (`mt_bridge.py`) has no EA. We need a free way to send orders to MT5, demo accounts only.
+
+**Options Considered:**
+1. Official `MetaTrader5` Python package (free, Windows only, terminal must be open)
+2. Keep the WebSocket bridge and write an MQL5 EA (needs socket auth and per-client routing)
+3. MetaApi cloud SDK (rejected: paid beyond its free limits; project rule is free only)
+
+**Decision:** Option 1 (recommended).
+
+**Rationale:**
+- Free and official, with the least code: no EA, no open port, no stored password
+- Removes the "WebSocket auth" and "per-client routing" items
+
+**Implications:**
+- PC and MT5 must stay on while trading (a VPS would cost money)
+- Every order passes `risk_guard.check_order` (kill switch, DEMO only, lot cap, max positions, daily loss %, SL required)
+- Real-money accounts are refused in code, with no setting to override that

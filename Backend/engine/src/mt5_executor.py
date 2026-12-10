@@ -1,0 +1,199 @@
+"""
+Live order execution through the official MetaTrader5 Python package
+(free, from MetaQuotes: `pip install MetaTrader5`, Windows only).
+
+How it works: Python talks to the MT5 terminal that is already open and
+logged in on this PC. TradeForge never sees or stores the account password.
+
+Safety:
+- Every order goes through risk_guard.check_order() (kill switch, DEMO only,
+  lot cap, max positions, daily loss limit, stop loss required).
+- Every TradeForge order carries MAGIC, and close_all() only touches
+  positions with that magic number, so manual trades are left alone.
+- The MetaTrader5 import is lazy: the rest of the app (and the tests) run
+  without it, and nothing connects until you call connect().
+"""
+
+import os
+from datetime import datetime, timezone
+from typing import Optional
+
+import risk_guard
+
+MAGIC = 770077                     # tags TradeForge's own orders
+DEVIATION_POINTS = 20              # max slippage accepted on market orders
+TRADE_RETCODE_DONE = 10009
+
+_mt5 = None                         # the MetaTrader5 module once loaded
+
+
+def _load():
+    global _mt5
+    if _mt5 is None:
+        try:
+            import MetaTrader5 as mt5   # noqa: N813
+        except ImportError as e:
+            raise RuntimeError("MetaTrader5 package not installed: pip install MetaTrader5 "
+                               "(Windows only, needs the MT5 terminal installed)") from e
+        _mt5 = mt5
+    return _mt5
+
+
+def broker_symbol(symbol: str) -> str:
+    """EURUSD -> EURUSD + optional broker suffix (MT5_SYMBOL_SUFFIX, e.g. 'b' or '.raw')."""
+    return symbol.upper() + os.getenv("MT5_SYMBOL_SUFFIX", "")
+
+
+def connect() -> dict:
+    mt5 = _load()
+    if not mt5.initialize():
+        raise RuntimeError(f"Could not reach the MT5 terminal: {mt5.last_error()}. "
+                           "Is MetaTrader 5 open and logged in?")
+    return account()
+
+
+def shutdown():
+    if _mt5 is not None:
+        _mt5.shutdown()
+
+
+def account() -> dict:
+    mt5 = _load()
+    info = mt5.account_info()
+    if info is None:
+        raise RuntimeError(f"No account info from MT5: {mt5.last_error()}")
+    modes = {
+        getattr(mt5, "ACCOUNT_TRADE_MODE_DEMO", 0): "DEMO",
+        getattr(mt5, "ACCOUNT_TRADE_MODE_CONTEST", 1): "CONTEST",
+        getattr(mt5, "ACCOUNT_TRADE_MODE_REAL", 2): "REAL",
+    }
+    return {
+        "login": info.login,
+        "server": info.server,
+        "currency": info.currency,
+        "trade_mode": modes.get(info.trade_mode, "UNKNOWN"),
+        "balance": float(info.balance),
+        "equity": float(info.equity),
+        "margin_free": float(info.margin_free),
+        "leverage": info.leverage,
+    }
+
+
+def positions(only_tradeforge: bool = False) -> list:
+    mt5 = _load()
+    rows = mt5.positions_get() or ()
+    out = []
+    for p in rows:
+        if only_tradeforge and p.magic != MAGIC:
+            continue
+        out.append({
+            "ticket": p.ticket,
+            "symbol": p.symbol,
+            "action": "BUY" if p.type == mt5.POSITION_TYPE_BUY else "SELL",
+            "lots": float(p.volume),
+            "entry_price": float(p.price_open),
+            "stop_loss": float(p.sl) or None,
+            "take_profit": float(p.tp) or None,
+            "profit": float(p.profit),
+            "magic": p.magic,
+        })
+    return out
+
+
+def day_start_balance(acc: dict, now: Optional[datetime] = None) -> float:
+    """Balance at 00:00 UTC = current balance minus today's closed-deal results."""
+    mt5 = _load()
+    now = now or datetime.now(timezone.utc)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    deals = mt5.history_deals_get(midnight, now) or ()
+    today = sum(float(d.profit) + float(getattr(d, "commission", 0)) + float(getattr(d, "swap", 0))
+                for d in deals if d.type in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL))
+    return acc["balance"] - today
+
+
+def _filling_mode(mt5, info) -> int:
+    flags = getattr(info, "filling_mode", 0)
+    if flags & 1:                         # SYMBOL_FILLING_FOK
+        return mt5.ORDER_FILLING_FOK
+    if flags & 2:                         # SYMBOL_FILLING_IOC
+        return mt5.ORDER_FILLING_IOC
+    return mt5.ORDER_FILLING_RETURN
+
+
+def place_order(symbol: str, action: str, lot_size: float,
+                stop_loss: Optional[float], take_profit: Optional[float] = None,
+                limits: Optional[risk_guard.RiskLimits] = None) -> dict:
+    """Send a market order after the risk guard says yes. Returns a result dict, never raises on refusal."""
+    mt5 = _load()
+    sym = broker_symbol(symbol)
+    action = action.upper()
+
+    info = mt5.symbol_info(sym)
+    if info is None or (not info.visible and not mt5.symbol_select(sym, True)):
+        return {"success": False, "reason": f"Symbol {sym} not available in MT5"}
+    tick = mt5.symbol_info_tick(sym)
+    if tick is None:
+        return {"success": False, "reason": f"No price for {sym}"}
+    price = tick.ask if action == "BUY" else tick.bid
+
+    acc = account()
+    decision = risk_guard.check_order(
+        symbol=symbol, action=action, lot_size=lot_size, price=price,
+        stop_loss=stop_loss, account=acc, open_positions=positions(),
+        day_start_balance=day_start_balance(acc), limits=limits,
+    )
+    if not decision:
+        return {"success": False, "reason": decision.reason}
+
+    request = {
+        "action": mt5.TRADE_ACTION_DEAL,
+        "symbol": sym,
+        "volume": float(lot_size),
+        "type": mt5.ORDER_TYPE_BUY if action == "BUY" else mt5.ORDER_TYPE_SELL,
+        "price": price,
+        "sl": float(stop_loss),
+        "tp": float(take_profit) if take_profit else 0.0,
+        "deviation": DEVIATION_POINTS,
+        "magic": MAGIC,
+        "comment": "TradeForge",
+        "type_time": mt5.ORDER_TIME_GTC,
+        "type_filling": _filling_mode(mt5, info),
+    }
+    result = mt5.order_send(request)
+    if result is None:
+        return {"success": False, "reason": f"order_send failed: {mt5.last_error()}"}
+    if result.retcode != TRADE_RETCODE_DONE:
+        return {"success": False, "reason": f"Broker rejected order: {result.retcode} {result.comment}"}
+    return {"success": True, "ticket": result.order, "price": result.price,
+            "symbol": sym, "action": action, "lots": float(lot_size)}
+
+
+def close_all() -> dict:
+    """Emergency stop: close every open TradeForge position (magic number) at market."""
+    mt5 = _load()
+    closed, errors = [], []
+    for p in positions(only_tradeforge=True):
+        tick = mt5.symbol_info_tick(p["symbol"])
+        info = mt5.symbol_info(p["symbol"])
+        if tick is None or info is None:
+            errors.append(f"{p['ticket']}: no price")
+            continue
+        is_buy = p["action"] == "BUY"
+        result = mt5.order_send({
+            "action": mt5.TRADE_ACTION_DEAL,
+            "symbol": p["symbol"],
+            "volume": p["lots"],
+            "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
+            "position": p["ticket"],
+            "price": tick.bid if is_buy else tick.ask,
+            "deviation": DEVIATION_POINTS,
+            "magic": MAGIC,
+            "comment": "TradeForge close-all",
+            "type_time": mt5.ORDER_TIME_GTC,
+            "type_filling": _filling_mode(mt5, info),
+        })
+        if result is not None and result.retcode == TRADE_RETCODE_DONE:
+            closed.append(p["ticket"])
+        else:
+            errors.append(f"{p['ticket']}: {getattr(result, 'retcode', None)} {getattr(result, 'comment', mt5.last_error())}")
+    return {"closed": closed, "errors": errors}

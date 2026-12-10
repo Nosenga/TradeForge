@@ -47,8 +47,8 @@ async def startup_event():
     asyncio.create_task(bot_scheduler.run_scheduler_loop())
     print("🤖 Bot scheduler ready.")
 
-    # Start MT bridge on app startup
-    asyncio.create_task(mt_bridge.start())
+    # The old WebSocket MT bridge (mt_bridge.py) is no longer started: live
+    # orders now go through mt5_executor (official MetaTrader5 package).
 
 @app.on_event("shutdown")
 async def shutdown_event():
@@ -931,6 +931,69 @@ async def mt_bridge_positions():
     if not result:
         raise HTTPException(503, "MT5 not connected")
     return result
+
+# ============================================
+# MT5 LIVE TRADING (DEMO ONLY) - official MetaTrader5 package
+# ============================================
+# Talks to the MT5 terminal open on this PC. Every order passes risk_guard
+# (kill switch, DEMO only, lot cap, max positions, daily loss limit, SL).
+# Only the user named in MT5_OWNER_USERNAME may use these routes, because
+# there is one terminal and it is that person's account.
+
+import os
+import mt5_executor
+import risk_guard
+
+
+def require_mt5_owner(current_user: dict = Depends(get_current_user_from_token)):
+    owner = os.getenv("MT5_OWNER_USERNAME", "").strip()
+    if not owner or current_user.get("username") != owner:
+        raise HTTPException(403, "Live MT5 trading is limited to the MT5_OWNER_USERNAME account")
+    return current_user
+
+
+class MT5OrderRequest(BaseModel):
+    symbol: str
+    action: str
+    lot_size: float = Field(..., gt=0)
+    stop_loss: float = Field(..., gt=0, description="Required for every live order")
+    take_profit: float = Field(None, gt=0)
+
+
+@app.get("/api/v1/mt5/status")
+async def mt5_status(current_user: dict = Depends(require_mt5_owner)):
+    """Connection, account (must be DEMO), TradeForge positions and the active limits."""
+    limits = risk_guard.RiskLimits.from_env()
+    try:
+        account = mt5_executor.connect()
+        positions = mt5_executor.positions(only_tradeforge=True)
+    except RuntimeError as e:
+        return {"connected": False, "error": str(e), "limits": limits.__dict__}
+    return {"connected": True, "account": account, "positions": positions, "limits": limits.__dict__}
+
+
+@app.post("/api/v1/mt5/order")
+async def mt5_order(request: MT5OrderRequest, current_user: dict = Depends(require_mt5_owner)):
+    """Send one market order to MT5 after the risk guard approves it."""
+    try:
+        mt5_executor.connect()
+        result = mt5_executor.place_order(request.symbol, request.action, request.lot_size,
+                                          request.stop_loss, request.take_profit)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    if not result.get("success"):
+        raise HTTPException(400, result.get("reason", "Order refused"))
+    return result
+
+
+@app.post("/api/v1/mt5/close-all")
+async def mt5_close_all(current_user: dict = Depends(require_mt5_owner)):
+    """Emergency stop: close every open TradeForge position in MT5 (manual trades untouched)."""
+    try:
+        mt5_executor.connect()
+        return mt5_executor.close_all()
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
 
 # ============================================
 # PAPER ACCOUNT ENDPOINTS

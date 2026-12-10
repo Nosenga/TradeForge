@@ -112,7 +112,11 @@
 - [x] Dashboard: real paper balance, win rate over closed trades
 - [x] Favicon file name, market-status dot class, `tsc` unused-variable errors, stray "Bot created!" toast in TradingChart
 - [ ] Delete `readme.txt` (junk) and unused `Frontend/src/App.css`
-- [ ] Before live MT5: WebSocket auth, per-client routing, lot/loss caps, credential storage decision
+- [x] MT5 risk guard (`risk_guard.py`): kill switch (off by default), DEMO accounts only, symbol allow-list, SL required, lot cap, max positions, daily loss limit
+- [x] MT5 executor (`mt5_executor.py`) on the official MetaTrader5 package + owner-only `/api/v1/mt5/status`, `/order`, `/close-all`
+- [x] Connection chosen: official MetaTrader5 package (WebSocket bridge no longer started)
+- [ ] Demo test: status, one manual 0.01 order, close-all
+- [ ] Let bots send orders to MT5 (only after demo test; behind the same guard)
 
 ### Housekeeping
 - [x] requirements.txt updated
