@@ -30,6 +30,7 @@ interface Bot {
   stop_loss_pips: number;
   take_profit_pips: number;
   min_confidence: number;
+  execution_mode?: 'PAPER' | 'MT5';
   status: string;
   created_at: string;
   updated_at: string;
@@ -107,7 +108,8 @@ const Trading: React.FC = () => {
     risk_percent: 1.0,
     stop_loss_pips: 50,
     take_profit_pips: 100,
-    min_confidence: 0.6
+    min_confidence: 0.6,
+    execution_mode: 'PAPER' as 'PAPER' | 'MT5'
   });
 
   // Load strategies ONCE
@@ -223,6 +225,7 @@ const Trading: React.FC = () => {
         stop_loss_pips: botForm.stop_loss_pips,
         take_profit_pips: botForm.take_profit_pips,
         min_confidence: botForm.min_confidence,
+        execution_mode: botForm.execution_mode,
         status: 'STOPPED',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
@@ -599,7 +602,8 @@ const Trading: React.FC = () => {
                     <div>
                       <h3 className="text-text-primary font-medium">Bot #{bot.bot_id}</h3>
                       <p className="text-text-tertiary text-xs font-mono">
-                        {bot.symbol} • {bot.timeframe} • {bot.lot_size} lots
+                        {bot.symbol} • {bot.timeframe} • {bot.lot_size} lots •{' '}
+                        {bot.execution_mode === 'MT5' ? 'MT5 demo' : 'Paper'}
                       </p>
                     </div>
                     <span className={`badge ${
@@ -863,6 +867,8 @@ const Trading: React.FC = () => {
                     className="input"
                   >
                     <option value="EURUSD">EURUSD</option>
+                    <option value="USDJPY">USDJPY</option>
+                    <option value="XAUUSD">XAUUSD</option>
                     <option value="GBPUSD">GBPUSD</option>
                     <option value="BTCUSD">BTCUSD</option>
                   </select>
@@ -918,6 +924,17 @@ const Trading: React.FC = () => {
                     onChange={(e) => setBotForm({ ...botForm, min_confidence: parseFloat(e.target.value) })}
                     className="input"
                   />
+                </div>
+                <div>
+                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Trades go to</label>
+                  <select
+                    value={botForm.execution_mode}
+                    onChange={(e) => setBotForm({ ...botForm, execution_mode: e.target.value as 'PAPER' | 'MT5' })}
+                    className="input"
+                  >
+                    <option value="PAPER">Paper (simulated)</option>
+                    <option value="MT5">MT5 demo account</option>
+                  </select>
                 </div>
                 <div>
                   <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Risk %</label>

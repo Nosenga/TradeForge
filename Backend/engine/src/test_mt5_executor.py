@@ -114,3 +114,21 @@ def test_missing_package_gives_clear_error(ex, monkeypatch):
     monkeypatch.setitem(sys.modules, "MetaTrader5", None)   # import -> ImportError
     with pytest.raises(RuntimeError, match="pip install MetaTrader5"):
         ex.connect()
+
+
+def test_bot_style_pips_are_measured_from_live_price(ex, monkeypatch):
+    fake = use(ex, monkeypatch, make_fake())
+    r = ex.place_order("EURUSD", "BUY", 0.05, stop_loss=None,
+                       stop_loss_pips=50, take_profit_pips=100, limits=LIMITS)
+    assert r["success"]
+    req = fake.sent[0]
+    assert req["sl"] == pytest.approx(1.0951)   # ask 1.1001 - 50 pips
+    assert req["tp"] == pytest.approx(1.1101)
+
+
+def test_sell_pips_use_bid(ex, monkeypatch):
+    fake = use(ex, monkeypatch, make_fake())
+    ex.place_order("EURUSD", "SELL", 0.05, stop_loss=None,
+                   stop_loss_pips=50, take_profit_pips=100, limits=LIMITS)
+    req = fake.sent[0]
+    assert req["sl"] == pytest.approx(1.1050) and req["tp"] == pytest.approx(1.0900)

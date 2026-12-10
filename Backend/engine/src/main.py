@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Query, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import os
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
 from market_hours import MarketHours
 from database import create_bots_table, create_paper_accounts_table, get_market_data
@@ -632,6 +634,9 @@ class CreateBotRequest(BaseModel):
     stop_loss_pips: int = 50
     take_profit_pips: int = 100
     min_confidence: float = 0.6
+    # PAPER = simulated (default). MT5 = real orders on the MT5 DEMO account,
+    # owner only, and still blocked unless LIVE_TRADING_ENABLED=true.
+    execution_mode: Literal["PAPER", "MT5"] = "PAPER"
 
 @app.post("/api/v1/bots/create")
 async def create_bot(
@@ -639,6 +644,10 @@ async def create_bot(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Create a new trading bot."""
+    if request.execution_mode == "MT5":
+        owner = os.getenv("MT5_OWNER_USERNAME", "").strip()
+        if not owner or current_user.get("username") != owner:
+            raise HTTPException(403, "Only the MT5_OWNER_USERNAME account can create MT5 bots")
     result = bot_scheduler.create_bot(
         user_id=current_user['id'],
         strategy_id=request.strategy_id,
@@ -648,7 +657,8 @@ async def create_bot(
         risk_percent=request.risk_percent,
         stop_loss_pips=request.stop_loss_pips,
         take_profit_pips=request.take_profit_pips,
-        min_confidence=request.min_confidence
+        min_confidence=request.min_confidence,
+        execution_mode=request.execution_mode
     )
     
     if 'error' in result:

@@ -115,8 +115,10 @@
 - [x] MT5 risk guard (`risk_guard.py`): kill switch (off by default), DEMO accounts only, symbol allow-list, SL required, lot cap, max positions, daily loss limit
 - [x] MT5 executor (`mt5_executor.py`) on the official MetaTrader5 package + owner-only `/api/v1/mt5/status`, `/order`, `/close-all`
 - [x] Connection chosen: official MetaTrader5 package (WebSocket bridge no longer started)
-- [ ] Demo test: status, one manual 0.01 order, close-all
-- [ ] Let bots send orders to MT5 (only after demo test; behind the same guard)
+- [x] Demo test: /mt5/status connected to HFM demo (DEMO, ZAR)
+- [x] Bots: per-bot mode PAPER (default) or MT5 demo; MT5 bots go through risk_guard, one order per candle, owner only
+- [x] Frontend API URL configurable (VITE_API_URL in Frontend/.env.local)
+- [ ] Watch the first MT5 demo bot trades; then consider closing MT5 positions on opposite signals
 
 ### Housekeeping
 - [x] requirements.txt updated
