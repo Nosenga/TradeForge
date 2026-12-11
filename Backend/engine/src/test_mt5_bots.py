@@ -110,3 +110,24 @@ def test_paper_bot_never_touches_mt5(bs, setup, monkeypatch):
 def test_default_mode_is_paper(bs):
     b = bs.TradingBot(bot_id=2, user_id=1, strategy_id=1, symbol="EURUSD", timeframe="1h", lot_size=0.01)
     assert b.execution_mode == "PAPER"
+
+
+def test_start_scheduler_loads_bots_and_runs_loop(bs, monkeypatch):
+    sched = bs.BotScheduler()
+    loaded = []
+    monkeypatch.setattr(sched, "load_bots_from_db", lambda: loaded.append(True))
+    ticks = []
+
+    async def check():
+        ticks.append(1)
+        sched.running = False          # stop after one pass
+
+    monkeypatch.setattr(sched, "_check_all_bots", check)
+    monkeypatch.setattr(sched, "check_interval", 0)
+
+    async def main():
+        sched.start_scheduler()        # what the app does on startup
+        await sched.task
+
+    asyncio.run(main())
+    assert loaded == [True] and ticks == [1]

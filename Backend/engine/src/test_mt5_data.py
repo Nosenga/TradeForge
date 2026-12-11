@@ -13,6 +13,7 @@ NOW = 1_800_000_000.0  # a fixed "now" (UTC epoch)
 
 def fake_mt5(server_offset_h=2, tick_age=1, n=5, visible=True):
     m = types.ModuleType("MetaTrader5")
+    m.TIMEFRAME_M5 = 5
     m.TIMEFRAME_M15, m.TIMEFRAME_H1, m.TIMEFRAME_H4, m.TIMEFRAME_D1, m.TIMEFRAME_W1 = 15, 16385, 16388, 16408, 32769
     m.calls = []
     m.terminal_info = lambda: NS()

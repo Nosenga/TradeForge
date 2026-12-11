@@ -157,7 +157,9 @@ def place_order(symbol: str, action: str, lot_size: float,
                 stop_loss: Optional[float], take_profit: Optional[float] = None,
                 limits: Optional[risk_guard.RiskLimits] = None,
                 stop_loss_pips: Optional[int] = None,
-                take_profit_pips: Optional[int] = None) -> dict:
+                take_profit_pips: Optional[int] = None,
+                stop_loss_distance: Optional[float] = None,
+                take_profit_distance: Optional[float] = None) -> dict:
     """Send a market order after the risk guard says yes. Returns a result dict, never raises on refusal.
 
     Bots pass stop_loss_pips/take_profit_pips; the prices are then measured
@@ -177,6 +179,10 @@ def place_order(symbol: str, action: str, lot_size: float,
 
     pip = pip_size(symbol)
     sign = 1 if action == "BUY" else -1
+    if stop_loss is None and stop_loss_distance:       # ATR/structure stops (price units)
+        stop_loss = round(price - sign * stop_loss_distance, 5)
+    if take_profit is None and take_profit_distance:
+        take_profit = round(price + sign * take_profit_distance, 5)
     if stop_loss is None and stop_loss_pips:
         stop_loss = round(price - sign * stop_loss_pips * pip, 5)
     if take_profit is None and take_profit_pips:

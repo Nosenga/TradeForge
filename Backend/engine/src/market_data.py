@@ -13,6 +13,7 @@ TWELVEDATA_INTERVAL_MAP = {
     "1d" : "1day",
     "1w" : "1week",
     "15m": "15min",
+    "5m": "5min",
 }
 
 load_dotenv()
@@ -196,10 +197,12 @@ TIMEFRAME_SECONDS = {
     "1d": 24 * 3600,
     "1w": 7 * 24 * 3600,
     "15m": 900,
+    "5m": 300,
 }
 
 DEFAULT_CANDLE_LIMITS = {
     "15m": 500,
+    "5m": 500,
     "1h": 200,
     "4h": 200,
     "1d": 90,
@@ -303,6 +306,7 @@ def _is_data_fresh(db_data, timeframe, now=None):
     else:
         freq = {
             "15m": "15min",
+            "5m": "5min",
             "1h": "1h",
             "4h": "4h",
         }.get(timeframe, "1h")
@@ -337,6 +341,7 @@ def _filter_closed_candles(rows, timeframe, now=None):
 # hole means the cache is missing candles and must be backfilled.
 MAX_NORMAL_GAP = {
     "15m": pd.Timedelta(days=4),
+    "5m": pd.Timedelta(days=4),
     "1h": pd.Timedelta(days=4),
     "4h": pd.Timedelta(days=4),
     "1d": pd.Timedelta(days=6),

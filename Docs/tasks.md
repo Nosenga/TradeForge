@@ -121,6 +121,15 @@
 - [x] Market data from MT5 (MARKET_DATA_PROVIDER=mt5): candles for bots, charts, signals and backtests; Twelve Data optional
 - [ ] Watch the first MT5 demo bot trades; then consider closing MT5 positions on opposite signals
 
+### Strategy upgrade (2026-12-11)
+- [x] Bots read 500 candles (was 100)
+- [x] New strategies: EMA Trend (5), EMA Pullback (6), SMC Sweep (7) ported from SignalForge; H4 trend filter on M5/M15/H1
+- [x] Auto (regime) strategy (8): ADX(14) picks trend vs range setups
+- [x] ATR stop mode per bot and in backtests (SL = mult x ATR14, TP = R multiple); results in R
+- [x] 5m and 15m timeframes for bots, backtests and charts
+- [x] `compare_strategies.py`: all strategies x symbols x timeframes on MT5 history -> Docs/strategy-comparison.md
+- [ ] Run the comparison on MT5 history and pick which setups to demo-trade
+
 ### Housekeeping
 - [x] requirements.txt updated
 - [x] Backend startup clean

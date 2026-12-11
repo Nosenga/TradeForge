@@ -463,11 +463,47 @@ def sma_crossover_strategy(df):
 # STRATEGY DISPATCHER
 # ============================================
 
+def range_signal(df, i):
+    """Range-market entry at bar i for the Auto strategy: RSI first, then Bollinger."""
+    window = df.iloc[max(0, i - 99): i + 1]
+    for func in (rsi_strategy, bollinger_strategy):
+        sig = func(window)
+        if sig.get("action") in ("BUY", "SELL"):
+            return sig
+    return None
+
+
+def _pro_strategy(strategy_id):
+    """Live wrapper for scan-based strategies 5-8: signal on the last closed bar."""
+    import pro_strategies as pro
+
+    def run(df):
+        name = pro.NAMES[strategy_id]
+        if len(df) < pro.MIN_BARS:
+            return {"action": "HOLD", "confidence": 0.0, "strategy": name,
+                    "reasons": [f"Needs {pro.MIN_BARS}+ candles, got {len(df)}"]}
+        if strategy_id == 8:
+            sigs = pro.scan_auto(df, range_signal, only_last=True)
+        else:
+            sigs = pro.SCANS[strategy_id](df)
+        sig = sigs.get(len(df) - 1)
+        if sig:
+            return sig
+        regime = pro.regime_series(df).iloc[-1] if strategy_id == 8 else None
+        why = f"{regime.title()} market, no setup on the last candle" if regime else "No setup on the last candle"
+        return {"action": "HOLD", "confidence": 0.0, "strategy": name, "reasons": [why]}
+    return run
+
+
 STRATEGY_MAP = {
     1: rsi_strategy,
     2: macd_strategy,
     3: bollinger_strategy,
     4: sma_crossover_strategy,
+    5: _pro_strategy(5),
+    6: _pro_strategy(6),
+    7: _pro_strategy(7),
+    8: _pro_strategy(8),
 }
 
 

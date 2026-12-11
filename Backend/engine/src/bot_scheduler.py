@@ -14,6 +14,9 @@ from paper_account import PaperAccountManager
 from market_hours import MarketHours
 
 
+BOT_CANDLES = 500   # closed candles per signal check (MT5 history is free)
+
+
 def pip_size(symbol: str) -> float:
     symbol = symbol.upper()
     if symbol.startswith("BTC"):
@@ -21,6 +24,24 @@ def pip_size(symbol: str) -> float:
     if symbol == "XAUUSD" or "JPY" in symbol:
         return 0.01
     return 0.0001
+
+
+def stop_distances(bot, signal: dict) -> Optional[tuple]:
+    """(sl_distance, tp_distance) in price units for ATR mode, or None for fixed pips.
+
+    ATR mode: SMC Sweep (7) keeps its structure stop; every other strategy uses
+    bot.atr_mult x ATR14. Take profit = bot.risk_reward x the stop distance.
+    """
+    if getattr(bot, "stop_mode", "PIPS") != "ATR":
+        return None
+    sl = None
+    if bot.strategy_id == 7 and signal.get("sl_distance"):
+        sl = float(signal["sl_distance"])
+    elif signal.get("atr"):
+        sl = float(bot.atr_mult) * float(signal["atr"])
+    if not sl or sl <= 0:
+        return None
+    return sl, float(bot.risk_reward) * sl
 
 
 def compute_stop_and_target(action: str, price: float, symbol: str,
@@ -46,7 +67,8 @@ class TradingBot:
     def __init__(self, bot_id: int, user_id: int, strategy_id: int, symbol: str,
                  timeframe: str, lot_size: float, risk_percent: float = 1.0,
                  stop_loss_pips: int = 50, take_profit_pips: int = 100,
-                 min_confidence: float = 0.6, execution_mode: str = "PAPER"):
+                 min_confidence: float = 0.6, execution_mode: str = "PAPER",
+                 stop_mode: str = "PIPS", atr_mult: float = 2.5, risk_reward: float = 2.0):
         self.bot_id = bot_id
         self.user_id = user_id
         self.strategy_id = strategy_id
@@ -59,6 +81,10 @@ class TradingBot:
         self.min_confidence = min_confidence
         # PAPER (simulated, default) or MT5 (demo account via mt5_executor)
         self.execution_mode = (execution_mode or "PAPER").upper()
+        # PIPS: fixed stop_loss_pips/take_profit_pips. ATR: atr_mult x ATR14, TP = risk_reward x SL
+        self.stop_mode = (stop_mode or "PIPS").upper()
+        self.atr_mult = float(atr_mult or 2.5)
+        self.risk_reward = float(risk_reward or 2.0)
         # candle timestamp of the last MT5 order, so one signal = one order
         self.last_traded_candle = None
         
@@ -89,8 +115,12 @@ class BotScheduler:
                    timeframe: str = "1h", lot_size: float = 0.01,
                    risk_percent: float = 1.0, stop_loss_pips: int = 50,
                    take_profit_pips: int = 100, min_confidence: float = 0.6,
-                   execution_mode: str = "PAPER") -> dict:
+                   execution_mode: str = "PAPER", stop_mode: str = "PIPS",
+                   atr_mult: float = 2.5, risk_reward: float = 2.0) -> dict:
         """Create and save a new bot."""
+        stop_mode = (stop_mode or "PIPS").upper()
+        if stop_mode not in ("PIPS", "ATR"):
+            return {"error": f"Unknown stop mode {stop_mode}"}
         execution_mode = (execution_mode or "PAPER").upper()
         if execution_mode not in ("PAPER", "MT5"):
             return {"error": f"Unknown execution mode {execution_mode}"}
@@ -101,13 +131,15 @@ class BotScheduler:
                     INSERT INTO bots (
                         user_id, strategy_id, symbol, timeframe,
                         lot_size, risk_percent, stop_loss_pips,
-                        take_profit_pips, min_confidence, status, execution_mode
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        take_profit_pips, min_confidence, status, execution_mode,
+                        stop_mode, atr_mult, risk_reward
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id
                 """, (
                     user_id, strategy_id, symbol, timeframe,
                     lot_size, risk_percent, stop_loss_pips,
-                    take_profit_pips, min_confidence, "STOPPED", execution_mode
+                    take_profit_pips, min_confidence, "STOPPED", execution_mode,
+                    stop_mode, atr_mult, risk_reward
                 ))
                 
                 bot_id = cur.fetchone()[0]
@@ -125,7 +157,10 @@ class BotScheduler:
                     stop_loss_pips=stop_loss_pips,
                     take_profit_pips=take_profit_pips,
                     min_confidence=min_confidence,
-                    execution_mode=execution_mode
+                    execution_mode=execution_mode,
+                    stop_mode=stop_mode,
+                    atr_mult=atr_mult,
+                    risk_reward=risk_reward
                 )
                 self.bots[bot_id] = bot
                 
@@ -325,7 +360,7 @@ class BotScheduler:
             return
         
         # Step 1.2: Get current signal
-        signal = analyze_symbol(bot.symbol, bot.timeframe, 100, strategy_id=bot.strategy_id)
+        signal = analyze_symbol(bot.symbol, bot.timeframe, BOT_CANDLES, strategy_id=bot.strategy_id)
 
         if signal and 'error' not in signal:
             self.log_bot_event(
@@ -376,10 +411,16 @@ class BotScheduler:
         if not current_price:
             return
         
-        stop_loss, take_profit = compute_stop_and_target(
-            action, current_price, bot.symbol,
-            bot.stop_loss_pips, bot.take_profit_pips
-        )
+        dists = stop_distances(bot, signal)
+        if dists:
+            sign = 1 if action == "BUY" else -1
+            stop_loss = current_price - sign * dists[0]
+            take_profit = current_price + sign * dists[1]
+        else:
+            stop_loss, take_profit = compute_stop_and_target(
+                action, current_price, bot.symbol,
+                bot.stop_loss_pips, bot.take_profit_pips
+            )
         
         order = order_manager.place_order(
             symbol=bot.symbol,
@@ -403,9 +444,9 @@ class BotScheduler:
             cur = conn.cursor()
             try:
                 if user_id:
-                    cur.execute("SELECT * FROM bots WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
+                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
                 else:
-                    cur.execute("SELECT * FROM bots ORDER BY created_at DESC")
+                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots ORDER BY created_at DESC")
                 
                 rows = cur.fetchall()
                 return [{
@@ -422,7 +463,10 @@ class BotScheduler:
                     'status': row[10],
                     'created_at': row[11],
                     'updated_at': row[12],
-                    'execution_mode': (row[13] if len(row) > 13 and row[13] else 'PAPER')
+                    'execution_mode': row[13] or 'PAPER',
+                    'stop_mode': row[14] or 'PIPS',
+                    'atr_mult': float(row[15] or 2.5),
+                    'risk_reward': float(row[16] or 2.0),
                 } for row in rows]
             except Exception as e:
                 print(f"❌ Error getting bots: {e}")
@@ -435,7 +479,7 @@ class BotScheduler:
         with db_connection() as conn:
             cur = conn.cursor()
             try:
-                cur.execute("SELECT * FROM bots")
+                cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots")
                 rows = cur.fetchall()
 
                 for row in rows:
@@ -450,7 +494,10 @@ class BotScheduler:
                         stop_loss_pips=row[7],
                         take_profit_pips=row[8],
                         min_confidence=float(row[9]),
-                        execution_mode=(row[13] if len(row) > 13 and row[13] else "PAPER")
+                        execution_mode=row[13] or "PAPER",
+                        stop_mode=row[14] or "PIPS",
+                        atr_mult=float(row[15] or 2.5),
+                        risk_reward=float(row[16] or 2.0)
                     )
                     bot.status = row[10]
 
@@ -578,12 +625,20 @@ class BotScheduler:
         try:
             import mt5_executor
             mt5_executor.connect()
-            result = mt5_executor.place_order(
-                bot.symbol, action, bot.lot_size,
-                stop_loss=None, take_profit=None,
-                stop_loss_pips=bot.stop_loss_pips,
-                take_profit_pips=bot.take_profit_pips,
-            )
+            dists = stop_distances(bot, signal)
+            if dists:
+                result = mt5_executor.place_order(
+                    bot.symbol, action, bot.lot_size,
+                    stop_loss=None, take_profit=None,
+                    stop_loss_distance=dists[0], take_profit_distance=dists[1],
+                )
+            else:
+                result = mt5_executor.place_order(
+                    bot.symbol, action, bot.lot_size,
+                    stop_loss=None, take_profit=None,
+                    stop_loss_pips=bot.stop_loss_pips,
+                    take_profit_pips=bot.take_profit_pips,
+                )
         except Exception as e:
             result = {"success": False, "reason": f"MT5 unavailable: {e}"}
 

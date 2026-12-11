@@ -89,6 +89,9 @@ export const bots = {
     take_profit_pips: number;
     min_confidence: number;
     execution_mode?: 'PAPER' | 'MT5';
+    stop_mode?: 'PIPS' | 'ATR';
+    atr_mult?: number;
+    risk_reward?: number;
   }) => api.post('/api/v1/bots/create', data),
   
   // Start a bot

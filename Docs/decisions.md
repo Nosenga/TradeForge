@@ -176,3 +176,24 @@
 - PC and MT5 must stay on while trading (a VPS would cost money)
 - Every order passes `risk_guard.check_order` (kill switch, DEMO only, lot cap, max positions, daily loss %, SL required)
 - Real-money accounts are refused in code, with no setting to override that
+
+---
+
+## Decision: Strategy Upgrade (regime mode, ATR stops, lower timeframes)
+
+**Date:** 2026-12-11  
+**Status:** ✅ Accepted (Godfrey chose "Full upgrade")
+
+**Context:** Bots used 4 single-indicator strategies on 100 candles with fixed pip stops. Godfrey asked for automatic strategy choice by market condition, more candles, better strategies and M15/M5 entries.
+
+**Decision:**
+- Port SignalForge's EMA Trend, EMA Pullback and SMC Sweep (strategies 5-7) with its H4 trend filter
+- Add Auto (regime), strategy 8: ADX(14) >= 25 trend setups, <= 20 range setups (RSI/Bollinger), otherwise wait
+- 500 candles per bot check; strategies 5-8 need 220
+- ATR stop mode (default 2.5 x ATR14, TP 2R) next to fixed pips
+- 5m and 15m timeframes, always under the H4 trend filter for strategies 5-8
+
+**Rationale:**
+- Fixed pips ignore volatility (50 pips is tiny on gold, huge on EURUSD at night); ATR scales with the market
+- Lower timeframes alone add noise and spread cost; the H4 filter keeps them on the bigger trend
+- No strategy is recommended until `compare_strategies.py` has been run on MT5 history with spread costs

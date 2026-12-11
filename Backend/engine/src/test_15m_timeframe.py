@@ -76,6 +76,7 @@ def test_is_data_fresh_empty_list(market_data_module):
 def test_default_candle_limits_values(market_data_module):
     """DEFAULT_CANDLE_LIMITS must contain the expected values."""
     assert market_data_module.DEFAULT_CANDLE_LIMITS == {
+        "5m": 500,
         "15m": 500,
         "1h": 200,
         "4h": 200,

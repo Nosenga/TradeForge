@@ -64,12 +64,12 @@ Built for traders who want full control over their automation without paying mon
 - **Voting-based signal generation** with weighted confidence scoring
 
 ### 🎯 Trading Strategies
-- **4 pre-built strategies**:
-  - RSI Oversold/Overbought
-  - MACD Crossover
-  - Bollinger Bands Breakout
-  - SMA Crossover (20/50)
-- **Configurable parameters** per bot (lot size, SL/TP pips, min confidence)
+- **8 strategies**:
+  - RSI Oversold/Overbought, MACD Crossover, Bollinger Bands, SMA Crossover (20/50)
+  - EMA Trend, EMA Pullback, SMC Sweep (ported from SignalForge, H4 trend filter on M5/M15/H1)
+  - Auto (regime): ADX picks trend setups in trending markets and RSI/Bollinger in ranges
+- **Configurable parameters** per bot (lot size, fixed-pip or ATR stops, reward:risk, min confidence)
+- **Timeframes**: 5m, 15m, 1h, 4h, 1d; bots read the last 500 candles
 
 ### 🤖 Automated Trading Bots
 - **Create multiple bots** with different strategies/symbols
@@ -389,6 +389,29 @@ Interactive docs: ```https://localhost:8000/docs```
 ### 4. SMA Crossover (20/50)
 - Entry: Buy when SMA(20) crosses above SMA(50), Sell when it crosses below
 
+### 5. EMA Trend
+- Entry: EMA20 crosses EMA50 on the same side of EMA200, RSI(14) above 50 for buys (below for sells)
+
+### 6. EMA Pullback
+- Entry: in an EMA20 > EMA50 > EMA200 trend, a candle dips to EMA20 and closes back above it (mirror for sells)
+
+### 7. SMC Sweep
+- Entry: price sweeps a swing low/high, breaks structure, then retests the fair value gap. Stop sits 0.25 ATR beyond the sweep (1 to 4 ATR)
+
+### 8. Auto (regime)
+- ADX(14) 25 or more: trend market, uses EMA Trend / EMA Pullback
+- ADX(14) 20 or less: range market, uses RSI / Bollinger
+- In between: no trade
+
+Strategies 5 to 8 need 220+ candles and, on 5m/15m/1h, only trade in the direction of the H4 trend (close and EMA50 vs EMA200 on the last closed H4 candle).
+
+### Stops
+- **Fixed pips** (default): the bot's SL/TP pips
+- **ATR**: SL = ATR multiple x ATR(14) (2.5 by default), TP = reward:risk x SL (2R by default). SMC Sweep keeps its structure stop
+
+### Comparing strategies
+With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It backtests every strategy on every symbol and timeframe from MT5 history (no orders), and writes `Docs/strategy-comparison.md`, with results in R and split into two halves so lucky runs stand out.
+
 ---
 ## 🤖 How the Bot Works
 
@@ -409,7 +432,7 @@ Interactive docs: ```https://localhost:8000/docs```
 │     - Analyze symbol with strategy indicators            │
 │     - If action = BUY/SELL and confidence >= threshold:  │
 │       - Skip if position already open for this symbol    │
-│       - Calculate SL and TP based on pips                │
+│       - Calculate SL and TP (pips or ATR)                │
 │       - Place market order                               │
 │                                                          │
 │  4. SLEEP 60 SECONDS                                     │

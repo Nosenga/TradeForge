@@ -388,6 +388,13 @@ def create_bots_table():
                 ALTER TABLE bots
                 ADD COLUMN IF NOT EXISTS execution_mode VARCHAR(10) NOT NULL DEFAULT 'PAPER'
             """)
+            # Stops: PIPS (fixed) or ATR (atr_mult x ATR14, TP = risk_reward x SL)
+            cur.execute("""
+                ALTER TABLE bots
+                ADD COLUMN IF NOT EXISTS stop_mode VARCHAR(10) NOT NULL DEFAULT 'PIPS',
+                ADD COLUMN IF NOT EXISTS atr_mult DECIMAL(4,2) NOT NULL DEFAULT 2.5,
+                ADD COLUMN IF NOT EXISTS risk_reward DECIMAL(4,2) NOT NULL DEFAULT 2.0
+            """)
             conn.commit()
             print("✅ Bots table created successfully")
         finally:

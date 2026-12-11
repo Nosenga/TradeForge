@@ -43,10 +43,10 @@ create_paper_accounts_table()
 @app.on_event("startup")
 async def startup_event():
     """Start the bot scheduler on app startup."""
-    import asyncio
-
-    # start the bot scheduler loop in the background
-    asyncio.create_task(bot_scheduler.run_scheduler_loop())
+    # Load saved bots and start the 60s loop. Before this, the loop exited at
+    # once (running was still False) and no bots were loaded, so after a
+    # restart Start/Stop answered "Bot not found" and RUNNING bots never ran.
+    bot_scheduler.start_scheduler()
     print("🤖 Bot scheduler ready.")
 
     # The old WebSocket MT bridge (mt_bridge.py) is no longer started: live
@@ -465,6 +465,42 @@ async def get_strategies():
             "indicators": ["SMA(20)", "SMA(50)"],
             **untested,
         },
+        {
+            "id": 5,
+            "name": "EMA Trend",
+            "description": "EMA20 crosses EMA50 in the direction of EMA200, with RSI confirming. On M5/M15/H1 it only trades with the H4 trend.",
+            "timeframe": "1h",
+            "is_active": True,
+            "indicators": ["EMA(20/50/200)", "RSI(14)", "ATR(14)", "H4 trend filter"],
+            **untested,
+        },
+        {
+            "id": 6,
+            "name": "EMA Pullback",
+            "description": "In an EMA50/200 trend, buys a dip to EMA20 that closes back above it (mirror for sells). H4 trend filter on M5/M15/H1.",
+            "timeframe": "1h",
+            "is_active": True,
+            "indicators": ["EMA(20/50/200)", "RSI(14)", "ATR(14)", "H4 trend filter"],
+            **untested,
+        },
+        {
+            "id": 7,
+            "name": "SMC Sweep",
+            "description": "Liquidity sweep of a swing low/high, break of structure, then entry on the fair value gap retest. Stop sits beyond the sweep.",
+            "timeframe": "1h",
+            "is_active": True,
+            "indicators": ["Swing points", "BOS", "FVG", "ATR(14)", "H4 trend filter"],
+            **untested,
+        },
+        {
+            "id": 8,
+            "name": "Auto (regime)",
+            "description": "Reads the market with ADX(14): trending (ADX 25+) uses EMA Trend/Pullback, ranging (ADX 20 or less) uses RSI/Bollinger, in between it waits.",
+            "timeframe": "1h",
+            "is_active": True,
+            "indicators": ["ADX(14)", "EMA(20/50/200)", "RSI(14)", "BB(20,2)", "ATR(14)"],
+            **untested,
+        },
     ]
 
 # ============================================
@@ -476,9 +512,9 @@ import backtest as backtest_engine
 
 
 class BacktestRequest(BaseModel):
-    strategy_id: int
+    strategy_id: int = Field(..., ge=1, le=8)
     symbol: str
-    timeframe: str = "1h"
+    timeframe: Literal["5m", "15m", "1h", "4h", "1d"] = "1h"
     start_date: str = None
     end_date: str = None
     initial_balance: float = Field(10000, gt=0)
@@ -487,6 +523,9 @@ class BacktestRequest(BaseModel):
     take_profit_pips: int = Field(100, gt=0)
     min_confidence: float = Field(0.6, ge=0, le=1)
     spread_pips: float = Field(None, ge=0)
+    stop_mode: Literal["PIPS", "ATR"] = "PIPS"
+    atr_mult: float = Field(2.5, gt=0, le=10)
+    risk_reward: float = Field(2.0, gt=0, le=10)
 
 
 @app.post("/api/v1/backtest")
@@ -510,6 +549,9 @@ async def run_backtest(
             take_profit_pips=request.take_profit_pips,
             min_confidence=request.min_confidence,
             spread_pips=request.spread_pips,
+            stop_mode=request.stop_mode,
+            atr_mult=request.atr_mult,
+            risk_reward=request.risk_reward,
         )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Backtest failed: {e}")
@@ -626,9 +668,7 @@ async def get_positions(
 from bot_scheduler import bot_scheduler
 
 class CreateBotRequest(BaseModel):
-    strategy_id: int
     symbol: str
-    timeframe: str = "1h"
     lot_size: float = 0.01
     risk_percent: float = 1.0
     stop_loss_pips: int = 50
@@ -637,6 +677,13 @@ class CreateBotRequest(BaseModel):
     # PAPER = simulated (default). MT5 = real orders on the MT5 DEMO account,
     # owner only, and still blocked unless LIVE_TRADING_ENABLED=true.
     execution_mode: Literal["PAPER", "MT5"] = "PAPER"
+    # PIPS = fixed stop_loss_pips/take_profit_pips. ATR = atr_mult x ATR14 stop
+    # (SMC uses its structure stop), take profit = risk_reward x stop.
+    stop_mode: Literal["PIPS", "ATR"] = "PIPS"
+    atr_mult: float = Field(2.5, gt=0, le=10)
+    risk_reward: float = Field(2.0, gt=0, le=10)
+    timeframe: Literal["5m", "15m", "1h", "4h", "1d"] = "1h"
+    strategy_id: int = Field(..., ge=1, le=8)
 
 @app.post("/api/v1/bots/create")
 async def create_bot(
@@ -658,7 +705,10 @@ async def create_bot(
         stop_loss_pips=request.stop_loss_pips,
         take_profit_pips=request.take_profit_pips,
         min_confidence=request.min_confidence,
-        execution_mode=request.execution_mode
+        execution_mode=request.execution_mode,
+        stop_mode=request.stop_mode,
+        atr_mult=request.atr_mult,
+        risk_reward=request.risk_reward
     )
     
     if 'error' in result:
