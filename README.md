@@ -1,29 +1,69 @@
-# TradeForge
+# ⚡ TradeForge
 
-A full-stack algorithmic trading platform with paper-trading bots, signals on closed candles, and backtesting. It runs locally today. Built from scratch with Python (FastAPI), React (TypeScript), and PostgreSQL (Supabase).
+**The home of the TradeForge family.** TradeForge is the umbrella platform for four self-hosted trading projects, and the biggest of them: a full-stack app with trading bots, signals on closed candles, backtesting and a Learn section. Its bots trade on paper or on an MT5 **demo** account. Built from scratch with Python (FastAPI), React (TypeScript) and PostgreSQL (Supabase).
 
+![TradeForge family](https://img.shields.io/badge/family-TradeForge-blueviolet)
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.14-blue)
 ![React](https://img.shields.io/badge/react-19-blue)
 ![License](https://img.shields.io/badge/license-private-red)
 
+> ⚠️ **No profit is promised.** Bots run on paper or on MT5 demo accounts only, and no strategy has a proven edge yet. Past results don't predict future ones, so test everything on demo first and only risk money you can afford to lose.
+
 ---
 
 ## 📋 Table of Contents
 
-- [What is TradeForge?](#what-is-tradeforge)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [API Endpoints](#api-endpoints)
-- [Trading Strategies](#trading-strategies)
-- [How the Bot Works](#how-the-bot-works)
-- [Roadmap](#roadmap)
-- [Screenshots](#screenshots)
-- [Contributing](#contributing)
+- [The TradeForge Family](#-the-tradeforge-family)
+- [What is TradeForge?](#-what-is-tradeforge)
+- [Features](#-features)
+- [Tech Stack](#️-tech-stack)
+- [Architecture](#️-architecture)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Environment Variables](#-environment-variables)
+- [API Endpoints](#-api-endpoints)
+- [Trading Strategies](#-trading-strategies)
+- [How the Bot Works](#-how-the-bot-works)
+- [Roadmap](#️-roadmap)
+- [Security Notes](#-security-notes)
+
+---
+
+## 🧩 The TradeForge Family
+
+TradeForge is one environment made of four projects. Each lives in its own repo and runs on its own, but they share a look (the TradeForge theme), the same safety rule (paper, demo or testnet before any real money) and the same honesty rule (a win rate is only shown if a real backtest produced it).
+
+| Project | Role | Markets | Stack | Local address | Status |
+|---|---|---|---|---|---|
+| [**TradeForge**](https://github.com/Nosenga/TradeForge) | Umbrella platform: bots, signals, backtesting, Learn | Forex, gold, BTC (MT5 or Twelve Data) | FastAPI + React + Supabase | API `:8001`, UI `:5173` | Paper and MT5 demo bots |
+| [**SignalForge**](https://github.com/Nosenga/SignalForge) | Signals you copy into MetaTrader by hand | XAUUSD, EURUSD, USDJPY | FastAPI + SQLite | `:8000` | Live signals + Telegram alerts |
+| [**ScalpForge**](https://github.com/Nosenga/ScalpForge) | Scalping bot for MT5 | Forex, gold, BTC (MT5 demo) | Python + MetaTrader5 | `:8765` | Watch-only: backtest found no edge |
+| [**CryptoForge**](https://github.com/Nosenga/CryptoForge) | Binance Spot bot with exchange-side OCO | BTCUSDT, ETHUSDT | ASP.NET Core 8 + SQLite | `:5021` | Testnet validation, edge not proven |
+
+```
+                         ┌───────────────────────────┐
+                         │        TRADEFORGE         │
+                         │  bots · signals · backtest│
+                         │  learn · shared theme     │
+                         └─────────────┬─────────────┘
+          ┌────────────────────────────┼────────────────────────────┐
+          ▼                            ▼                            ▼
+┌───────────────────┐       ┌───────────────────┐       ┌───────────────────┐
+│    SIGNALFORGE    │       │    SCALPFORGE     │       │    CRYPTOFORGE    │
+│ manual MT5 signals│       │ MT5 demo scalping │       │ Binance Spot bot  │
+│ + Telegram alerts │       │ + safety layer    │       │ + OCO protection  │
+└───────────────────┘       └───────────────────┘       └───────────────────┘
+```
+
+**How they fit together**
+
+- **TradeForge** is the main platform and the place the family's ideas are tested. SignalForge's strategies (EMA Trend, EMA Pullback, SMC Sweep) were ported into it, so its backtester can judge them.
+- **SignalForge** is the lighter "you press the button" version: it only produces signals with entry, stop loss and take profit, and you enter them in MetaTrader yourself.
+- **ScalpForge** tries short-timeframe scalping on MT5. It uses its own magic number (880088) so it never touches TradeForge's orders (770077) or your manual trades, and it shares SignalForge's Telegram bot.
+- **CryptoForge** is the crypto branch: a separate C# app that trades Binance Spot inside hard safety limits.
+
+**Running them side by side.** Each project has its own port, so all four can run at once on one PC: SignalForge on `8000`, the TradeForge API on `8001` (its frontend reads `VITE_API_URL`), ScalpForge on `8765` and CryptoForge on `5021`. TradeForge and ScalpForge can both read the same MT5 terminal.
 
 ---
 
@@ -31,12 +71,12 @@ A full-stack algorithmic trading platform with paper-trading bots, signals on cl
 
 TradeForge is a complete, self-hosted algorithmic trading platform that:
 
-- **Fetches** live market data from Twelve Data API
+- **Fetches** market data from the MT5 terminal on your PC (free) or the Twelve Data API
 - **Analyzes** price action with 6 technical indicators (RSI, MACD, SMA, EMA, Bollinger Bands, ATR)
 - **Generates** BUY/SELL/HOLD signals with confidence scoring
-- **Backtests** strategies on historical data
-- **Runs** paper-trading bots that place simulated orders and manage positions (no live broker yet: the MT5 bridge is a skeleton)
-- **Manages** positions with automatic stop-loss and take-profit
+- **Backtests** strategies on historical data, with held-out tests to catch overfitting
+- **Runs** trading bots on a paper account or, if you switch it on, an MT5 **demo** account (real accounts are always refused)
+- **Manages** positions with automatic stop loss and take profit
 - **Tracks** P&L, refreshed every 60 seconds
 - **Stores** everything in a Supabase cloud PostgreSQL database
 
@@ -47,20 +87,14 @@ Built for traders who want full control over their automation without paying mon
 ## ✨ Features
 
 ### 📊 Market Data
-- **Live OHLCV** from Twelve Data API
-- **Multi-timeframe** support (1h, 4h, 1d)
-- **Multi-symbol** support (EURUSD, GBPUSD, BTCUSD)
+- **MT5 candles** from the terminal open on your PC (free), or **Twelve Data** as an alternative
+- **Multi-timeframe** support (5m, 15m, 1h, 4h, 1d)
+- **Multi-symbol** support (EURUSD, GBPUSD, USDJPY, XAUUSD, BTCUSD)
 - **Smart caching** in PostgreSQL with freshness checks
 - **Automatic retries** on connection failures
 
 ### 📈 Technical Analysis
-- **6 built-in indicators**:
-  - RSI (Relative Strength Index)
-  - MACD (Moving Average Convergence Divergence)
-  - SMA (Simple Moving Average)
-  - EMA (Exponential Moving Average)
-  - Bollinger Bands
-  - ATR (Average True Range)
+- **6 built-in indicators**: RSI, MACD, SMA, EMA, Bollinger Bands, ATR
 - **Voting-based signal generation** with weighted confidence scoring
 
 ### 🎯 Trading Strategies
@@ -68,47 +102,42 @@ Built for traders who want full control over their automation without paying mon
   - RSI Oversold/Overbought, MACD Crossover, Bollinger Bands, SMA Crossover (20/50)
   - EMA Trend, EMA Pullback, SMC Sweep (ported from SignalForge, H4 trend filter on M5/M15/H1)
   - Auto (regime): ADX picks trend setups in trending markets and RSI/Bollinger in ranges
-- **Configurable parameters** per bot (lot size, fixed-pip or ATR stops, reward:risk, min confidence)
+- **Configurable parameters** per bot (lot size, fixed-pip or ATR stops, reward:risk, min confidence, spread filter)
 - **Timeframes**: 5m, 15m, 1h, 4h, 1d; bots read the last 500 candles
 
 ### 🤖 Automated Trading Bots
-- **Create multiple bots** with different strategies/symbols
+- **Create multiple bots** with different strategies and symbols
+- **Paper or MT5 demo** per bot; MT5 orders pass a risk guard first (kill switch, demo only, lot cap, max positions, daily loss limit, stop loss required)
 - **Start/Stop/Delete** bots from the UI
-- **Auto-execute** paper trades when signals fire
 - **Position management** with automatic SL/TP checks every 60 seconds
 - **Persistence** across server restarts
-- **Real-time P&L** calculation
 
 ### 💼 Position Management
 - **Live P&L tracking** updated every 60 seconds
-- **Auto-close** on stop-loss or take-profit hit
+- **Auto-close** on stop loss or take profit
 - **Manual close** button per position
 - **Bulk cleanup** to close all positions
 
 ### 📉 Backtesting
-- **Historical backtest** of the same strategy code the bots run, on up to 5,000 recent candles (free Twelve Data limit)
+- **Historical backtest** of the same strategy code the bots run
 - **Realistic fills**: next-bar open, spread charged, SL/TP checked on candle highs and lows, per-symbol P&L
 - **Performance metrics**: total return, win rate, profit factor, max drawdown
-- **Equity curve** visualization
-- **Trade-by-trade history**
+- **Equity curve** and **trade-by-trade history**
+- **Strategy comparison** and **held-out testing** scripts (see [Comparing strategies](#comparing-strategies))
 
 ### 📚 Learn Section
 - **5 educational modules** covering trading fundamentals
-- **Interactive lessons** with searchable content
-- **Glossary** of trading terms
+- **Searchable lessons** and a **glossary** of trading terms
 
 ### 🔐 Authentication
-- **JWT-based** login/registration
-- **Protected routes** for authenticated users
+- **JWT-based** login and registration
+- **Protected routes** for signed-in users
 - **Bcrypt** password hashing (sha256_crypt fallback only if bcrypt can't be installed)
 
-### 🎨 Modern UI
-- **Dark theme** with glass-morphism cards
-- **Bento grid** layouts
-- **Gradient buttons** with glow effects
-- **Toast notifications** for all actions
-- **Loading skeletons** for smooth UX
-- **Responsive** layout (desktop-optimized)
+### 🎨 TradeForge Theme
+- **Dark theme** with glass-morphism cards, bento grid layouts and gradient buttons
+- **Toast notifications** and **loading skeletons**
+- The same look is reused by SignalForge, ScalpForge and CryptoForge
 
 ---
 
@@ -122,9 +151,10 @@ Built for traders who want full control over their automation without paying mon
 | **PostgreSQL (Supabase)** | Cloud database |
 | **psycopg2** | PostgreSQL driver with connection pooling |
 | **Pandas / NumPy** | Data manipulation and calculations |
+| **MetaTrader5** | Candles and demo orders from the MT5 terminal (Windows) |
 | **python-jose** | JWT tokens |
 | **passlib** | Password hashing |
-| **Twelve Data API** | Market data provider |
+| **Twelve Data API** | Alternative market data provider |
 
 ### Frontend
 | Technology | Purpose |
@@ -145,36 +175,34 @@ Built for traders who want full control over their automation without paying mon
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ REACT FRONTEND (TypeScript) │
-│ Dashboard | Charts | Strategies | Backtest | Trading | Learn │
-└─────────────────────────────┬───────────────────────────────────┘
-│ HTTPS + JWT
-▼
+│                   REACT FRONTEND (TypeScript)                   │
+│  Dashboard | Charts | Strategies | Backtest | Trading | Learn   │
+└────────────────────────────────┬────────────────────────────────┘
+                                 │ HTTP + JWT
+                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│ PYTHON FASTAPI BACKEND │
-│ │
-│ ┌─────────────┐ ┌──────────────┐ ┌───────────────────────┐ │
-│ │ Auth │ │ Market Data │ │ Signal Generator │ │
-│ │ (JWT) │ │ (12 Data) │ │ (RSI/MACD/BB/SMA) │ │
-│ └─────────────┘ └──────────────┘ └───────────────────────┘ │
-│ │
-│ ┌─────────────┐ ┌──────────────┐ ┌───────────────────────┐ │
-│ │ Order Mgmt │ │ Position │ │ Bot Scheduler │ │
-│ │ (Orders) │ │ Manager │ │ (60s loop) │ │
-│ └─────────────┘ └──────────────┘ └───────────────────────┘ │
-│ │
-│ ┌─────────────────────────────────────────────────────────┐ │
-│ │ Backtesting Engine │ │
-│ └─────────────────────────────────────────────────────────┘ │
-└─────────────────────────────┬───────────────────────────────────┘
-│
-┌───────────────┼───────────────┐
-▼ ▼ ▼
-┌────────────┐ ┌────────────┐ ┌────────────┐
-│ Supabase │ │ Twelve Data│ │ (Future) │
-│ PostgreSQL │ │ API │ │ MetaTrader │
-└────────────┘ └────────────┘ └────────────┘
-
+│                     PYTHON FASTAPI BACKEND                      │
+│                                                                 │
+│  ┌─────────────┐   ┌──────────────┐   ┌───────────────────────┐ │
+│  │ Auth        │   │ Market Data  │   │ Signal Generator      │ │
+│  │ (JWT)       │   │ (MT5 / 12D)  │   │ (8 strategies)        │ │
+│  └─────────────┘   └──────────────┘   └───────────────────────┘ │
+│                                                                 │
+│  ┌─────────────┐   ┌──────────────┐   ┌───────────────────────┐ │
+│  │ Order Mgmt  │   │ Risk Guard + │   │ Bot Scheduler         │ │
+│  │ (paper)     │   │ MT5 executor │   │ (60 s loop)           │ │
+│  └─────────────┘   └──────────────┘   └───────────────────────┘ │
+│                                                                 │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ Backtesting Engine (+ comparison and held-out scripts)    │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└────────────────────────────────┬────────────────────────────────┘
+                 ┌───────────────┼────────────────┐
+                 ▼               ▼                ▼
+          ┌────────────┐  ┌─────────────┐  ┌──────────────┐
+          │ Supabase   │  │ Twelve Data │  │ MetaTrader 5 │
+          │ PostgreSQL │  │ API         │  │ (demo only)  │
+          └────────────┘  └─────────────┘  └──────────────┘
 ```
 
 ---
@@ -184,55 +212,50 @@ Built for traders who want full control over their automation without paying mon
 ```
 TradeForge/
 ├── Backend/
-│ └── engine/
-│ └── src/
-│ ├── init.py
-│ ├── auth.py # JWT auth, password hashing
-│ ├── bot_scheduler.py # Bot loop, position management
-│ ├── config.py # Environment configuration
-│ ├── database.py # PostgreSQL operations, pool
-│ ├── indicators.py # 6 technical indicators
-│ ├── main.py # FastAPI app + endpoints
-│ ├── market_data.py # Twelve Data integration
-│ ├── orders.py # OrderManager, Position models
-│ ├── signals.py # Signal generation
-│ └── strategies.py # Strategy engine
+│   └── engine/
+│       ├── requirements.txt
+│       ├── .env.example
+│       └── src/
+│           ├── main.py                # FastAPI app + endpoints
+│           ├── config.py              # Environment configuration
+│           ├── auth.py                # JWT auth, password hashing
+│           ├── database.py            # PostgreSQL operations, pool
+│           ├── market_data.py         # Twelve Data integration
+│           ├── mt5_data.py            # Candles from the MT5 terminal
+│           ├── indicators.py          # 6 technical indicators
+│           ├── signals.py             # Signal generation
+│           ├── strategies.py          # Strategy engine
+│           ├── pro_strategies.py      # EMA Trend, EMA Pullback, SMC Sweep, Auto
+│           ├── backtest.py            # Backtesting engine
+│           ├── orders.py              # OrderManager, Position models
+│           ├── paper_account.py       # Simulated account
+│           ├── risk_guard.py          # Hard safety rules for MT5 orders
+│           ├── mt5_executor.py        # MT5 demo orders (magic 770077)
+│           ├── bot_scheduler.py       # Bot loop, position management
+│           ├── compare_strategies.py  # Every strategy × symbol × timeframe
+│           ├── holdout_strategies.py  # Held-out filter and exit test
+│           └── test_*.py              # Tests
 │
 ├── Frontend/
-│ └── src/
-│ ├── api/
-│ │ ├── client.ts # Axios config + endpoints
-│ │ └── indicators.ts # Indicator API client
-│ ├── components/
-│ │ ├── Layout.tsx # Navbar + outlet
-│ │ ├── ProtectedRoute.tsx # Auth guard
-│ │ ├── IndicatorChart.tsx # Advanced chart
-│ │ └── Skeleton.tsx # Loading skeletons
-│ ├── context/
-│ │ └── AuthContext.tsx # Auth state
-│ ├── pages/
-│ │ ├── Login.tsx
-│ │ ├── Register.tsx
-│ │ ├── Dashboard.tsx
-│ │ ├── Chart.tsx
-│ │ ├── Strategies.tsx
-│ │ ├── Backtest.tsx
-│ │ ├── Trading.tsx # Bot + position management
-│ │ └── Learn.tsx
-│ ├── App.tsx
-│ ├── main.tsx
-│ └── index.css # Global styles + utilities
+│   └── src/
+│       ├── api/                       # Axios client + endpoints
+│       ├── components/                # Layout, ProtectedRoute, IndicatorChart, Skeleton
+│       ├── context/AuthContext.tsx    # Auth state
+│       ├── pages/                     # Login, Register, Dashboard, Chart, Strategies,
+│       │                              # Backtest, Trading, Learn
+│       ├── App.tsx
+│       ├── main.tsx
+│       └── index.css                  # Global styles + TradeForge theme
 │
-├── docs/
-│ ├── decisions.md # Architecture decisions
-│ ├── tasks.md # Task tracker
-│ ├── learnings.md # Personal learnings
-│ ├── bugs.md # Bug tracker
-│ └── api-contract.md # API documentation
+├── Docs/
+│   ├── decisions.md                   # Architecture decisions
+│   ├── tasks.md                       # Task tracker
+│   ├── learnings.md                   # Personal learnings
+│   ├── bugs.md                        # Bug tracker
+│   ├── api-contract.md                # API documentation
+│   ├── strategy-comparison.md         # Output of compare_strategies.py
+│   └── strategy-holdout.md            # Output of holdout_strategies.py
 │
-├── requirements.txt
-├── .env.example
-├── .gitignore
 └── README.md
 ```
 
@@ -242,134 +265,146 @@ TradeForge/
 
 ### Prerequisites
 
-- **Python 3.14+**
-- **Node.js 18+**
-- **PostgreSQL 15+** (or a Supabase account)
-- **Twelve Data API key** (free tier: https://twelvedata.com)
+- **Python 3.14+** and **Node.js 18+**
+- **PostgreSQL 15+** (or a free Supabase account)
+- **MetaTrader 5** open and logged in to a demo account (free data source), or a **Twelve Data API key** (free tier: https://twelvedata.com)
 
-### Backend Setup
+### Backend Setup (Windows PowerShell)
 
-```bash
-# Clone the repo
-git clone https://github.com/yourusername/tradeforge.git
-cd tradeforge/Backend/engine
+```powershell
+git clone https://github.com/Nosenga/TradeForge.git
+cd TradeForge\Backend\engine
 
-# Create virtual environment
+# Create the virtual environment and install dependencies
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# Install dependencies
-pip install -r requirements.txt
+# Create your .env from the example, then fill it in
+copy .env.example .env
+notepad .env
 
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your API keys and database URL
-
-# Start the backend
+# Start the backend on port 8001 (SignalForge uses 8000)
 cd src
-python -m uvicorn main:app --reload --port 8000
+..\venv\Scripts\python.exe -m uvicorn main:app --reload --port 8001
 ```
-# Frontend Setup
 
-```bash
+### Frontend Setup
+
+```powershell
 cd Frontend
-
-# Install dependencies
+copy .env.example .env.local    # points the UI at http://127.0.0.1:8001
 npm install
-
-# Start the dev server
 npm run dev
 ```
-Frontend will be available at https://localhost:5173
+
+The frontend is at **http://localhost:5173** and the interactive API docs at **http://127.0.0.1:8001/docs**.
+
+> Running TradeForge on its own? Port 8000 also works: start uvicorn without `--port 8001` and leave `VITE_API_URL` unset.
 
 ---
 
 ## 🔧 Environment Variables
 
-### Backend/engine/.env
+### `Backend/engine/.env`
 
 Copy `Backend/engine/.env.example` to `Backend/engine/.env` and fill it in. Never commit `.env`.
 
 **Market data**
-MARKET_DATA_PROVIDER=mt5 (free: candles from the MT5 terminal open on this PC) or twelvedata
-TWELVE_DATA_API_KEY=your_api_key_here (only needed for twelvedata)
-TWELVE_DATA_MAX_PER_MINUTE=8 (optional; free plan limit, shared by every API call)
-TWELVE_DATA_MAX_PER_DAY=800 (optional)
+```
+MARKET_DATA_PROVIDER=mt5            # mt5 (free, the MT5 terminal on this PC) | twelvedata
+TWELVE_DATA_API_KEY=your_api_key    # only needed for twelvedata
+TWELVE_DATA_MAX_PER_MINUTE=8        # optional; free plan limit, shared by every API call
+TWELVE_DATA_MAX_PER_DAY=800         # optional
+```
 
 **PostgreSQL (Supabase)**
+```
 DATABASE_URL=postgresql://postgres.xxxx:password@aws-0-region.pooler.supabase.com:5432/postgres
+```
 
 **JWT (required; the server refuses to start without it)**
-JWT_SECRET_KEY=generate with: python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+JWT_SECRET_KEY=                     # python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
 
-### Frontend/ .env
+**MT5 demo trading (off by default; real accounts are always refused)**
+```
+LIVE_TRADING_ENABLED=false          # kill switch: nothing reaches MT5 unless true
+MT5_OWNER_USERNAME=                 # TradeForge user allowed to use /api/v1/mt5
+LIVE_ALLOWED_SYMBOLS=EURUSD,USDJPY,XAUUSD,BTCUSD
+LIVE_MAX_LOT_SIZE=0.10
+LIVE_MAX_OPEN_POSITIONS=3
+LIVE_MAX_DAILY_LOSS_PERCENT=2.0
+```
+
+### `Frontend/.env.local`
 
 ```
-VITE_API_URL=http://localhost:8000
+VITE_API_URL=http://127.0.0.1:8001
 ```
 
 ---
 
-## 📡API Endpoints
+## 📡 API Endpoints
 
-### Authetication
+### Authentication
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|POST|/api/v1/auth/register|Register a new user|
-|POST|/api/v1/auth/login|Login and get JWT token|
-|GET|/api/v1/auth/me|Get current user info|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/auth/register` | Register a new user |
+| POST | `/api/v1/auth/login` | Log in and get a JWT |
+| GET | `/api/v1/auth/me` | Current user info |
 
 ### Market Data
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|GET|/api/v1/market-data/{symbol}?interval=1h&limit=100|Get OHLCV candles|
-|GET|/api/v1/market-data/{symbol}/latest|Get latest price|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/market-data/{symbol}?interval=1h&limit=100` | OHLCV candles |
+| GET | `/api/v1/market-data/{symbol}/latest` | Latest price |
 
 ### Indicators
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|GET|/api/v1/indicators/rsi/{symbol}?interval=1h&period=14|RSI values|
-|GET|/api/v1/indicators/macd/{symbol}?interval=1h|MACD values|
-|GET|/api/v1/indicators/bollinger/{symbol}?interval=1h|Bollinger Bands|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/indicators/rsi/{symbol}?interval=1h&period=14` | RSI values |
+| GET | `/api/v1/indicators/macd/{symbol}?interval=1h` | MACD values |
+| GET | `/api/v1/indicators/bollinger/{symbol}?interval=1h` | Bollinger Bands |
 
 ### Signals
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|GET|/api/v1/signals/{symbol}?timeframe=1h|Signal for one symbol|
-|GET|/api/v1/signals/multi?symbols=EURUSD,GBPUSD&timeframe=1h|Multiple signals|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/signals/{symbol}?timeframe=1h` | Signal for one symbol |
+| GET | `/api/v1/signals/multi?symbols=EURUSD,GBPUSD&timeframe=1h` | Multiple signals |
 
 ### Strategies & Backtesting
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|GET|/api/v1/strategies|List all strategies|
-|POST|/api/v1/backtest|Run a backtest|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/strategies` | List all strategies |
+| POST | `/api/v1/backtest` | Run a backtest |
 
 ### Trading
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|POST|/api/v1/trade/order|Place a manual order|
-|GET|/api/v1/trade/orders|Get order history|
-|GET|/api/v1/trade/positions|Get open positions|
-|POST|/api/v1/trade/close/{position_id}|Close a position|
-|POST|/api/v1/trade/cleanup|Close all positions|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/trade/order` | Place a manual order |
+| GET | `/api/v1/trade/orders` | Order history |
+| GET | `/api/v1/trade/positions` | Open positions |
+| POST | `/api/v1/trade/close/{position_id}` | Close a position |
+| POST | `/api/v1/trade/cleanup` | Close all positions |
 
 ### Bots
 
-|Method|Endpoint|Description|
-|------|--------|-----------|
-|POST|/api/v1/bots/create|Create a new bot|
-|GET|/api/v1/bots|List all user bots|
-|POST|/api/v1/bots/{bot_id}/start|Start a bot|
-|POST|/api/v1/bots/{bot_id}/stop|Stop a bot|
-|DELETE|/api/v1/bots/{bot_id}|Delete a bot|
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/bots/create` | Create a new bot |
+| GET | `/api/v1/bots` | List your bots |
+| POST | `/api/v1/bots/{bot_id}/start` | Start a bot |
+| POST | `/api/v1/bots/{bot_id}/stop` | Stop a bot |
+| DELETE | `/api/v1/bots/{bot_id}` | Delete a bot |
 
-Interactive docs: ```https://localhost:8000/docs```
+MT5 routes live under `/api/v1/mt5` (owner only). Full list: `http://127.0.0.1:8001/docs`
 
 ---
 
@@ -378,25 +413,25 @@ Interactive docs: ```https://localhost:8000/docs```
 > **No win rates are listed on purpose.** Earlier versions of this README showed 56 to 65% win rates that were never produced by a backtest. Run the Backtest page (or `POST /api/v1/backtest`) for real numbers on your symbol and timeframe, and remember past results don't predict future ones.
 
 ### 1. RSI Oversold/Overbought
-- Entry: Buy when RSI(14) crosses below 30, Sell when it crosses above 70
+- Buy when RSI(14) crosses below 30, sell when it crosses above 70
 
 ### 2. MACD Crossover
-- Entry: Buy when MACD crosses above its signal line, Sell when it crosses below
+- Buy when MACD crosses above its signal line, sell when it crosses below
 
 ### 3. Bollinger Bands Breakout
-- Entry: Buy when price crosses below the lower band, Sell when it crosses above the upper band
+- Buy when price crosses below the lower band, sell when it crosses above the upper band
 
 ### 4. SMA Crossover (20/50)
-- Entry: Buy when SMA(20) crosses above SMA(50), Sell when it crosses below
+- Buy when SMA(20) crosses above SMA(50), sell when it crosses below
 
 ### 5. EMA Trend
-- Entry: EMA20 crosses EMA50 on the same side of EMA200, RSI(14) above 50 for buys (below for sells)
+- EMA20 crosses EMA50 on the same side of EMA200, RSI(14) above 50 for buys (below for sells)
 
 ### 6. EMA Pullback
-- Entry: in an EMA20 > EMA50 > EMA200 trend, a candle dips to EMA20 and closes back above it (mirror for sells)
+- In an EMA20 > EMA50 > EMA200 trend, a candle dips to EMA20 and closes back above it (mirror for sells)
 
 ### 7. SMC Sweep
-- Entry: price sweeps a swing low/high, breaks structure, then retests the fair value gap. Stop sits 0.25 ATR beyond the sweep (1 to 4 ATR)
+- Price sweeps a swing low/high, breaks structure, then retests the fair value gap. The stop sits 0.25 ATR beyond the sweep (1 to 4 ATR)
 
 ### 8. Auto (regime)
 - ADX(14) 25 or more: trend market, uses EMA Trend / EMA Pullback
@@ -407,14 +442,15 @@ Strategies 5 to 8 need 220+ candles and, on 5m/15m/1h, only trade in the directi
 
 ### Stops
 - **Fixed pips** (default): the bot's SL/TP pips
-- **ATR**: SL = ATR multiple x ATR(14) (2.5 by default), TP = reward:risk x SL (2R by default). SMC Sweep keeps its structure stop
+- **ATR**: SL = ATR multiple × ATR(14) (2.5 by default), TP = reward:risk × SL (2R by default). SMC Sweep keeps its structure stop
 
 ### Comparing strategies
-With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It backtests every strategy on every symbol and timeframe from MT5 history (no orders), and writes `Docs/strategy-comparison.md`, with results in R and split into two halves so lucky runs stand out.
+With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It backtests every strategy on every symbol and timeframe from MT5 history (no orders) and writes `Docs/strategy-comparison.md`, with results in R and split into two halves so lucky runs stand out.
 
 `python holdout_strategies.py` (add `--all` for every symbol and timeframe) is the stricter test. It tries optional filters and exits (London/New York session, spread vs ATR, breakeven at 1R, ATR trailing stop, half off at 1R) on the older 70% of history, picks per strategy, and reports only on the newest 30% that played no part in the choice. Output: `Docs/strategy-holdout.md`. On the first run only the spread filter helped out of sample (breakeven, trailing and partial exits made results worse), so only the spread filter is available to live bots ("Spread filter" in the bot form).
 
 ---
+
 ## 🤖 How the Bot Works
 
 ### The Scheduler Loop (every 60 seconds)
@@ -435,25 +471,27 @@ With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It 
 │     - If action = BUY/SELL and confidence >= threshold:  │
 │       - Skip if position already open for this symbol    │
 │       - Calculate SL and TP (pips or ATR)                │
-│       - Place market order                               │
+│       - Paper: fill in the simulated account             │
+│       - MT5: pass the risk guard, then send to demo      │
 │                                                          │
 │  4. SLEEP 60 SECONDS                                     │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
+
 ### Position Lifecycle
 
 ```
 1. Signal fires (BUY EURUSD)
    ↓
-2. Bot places order
+2. Bot places order (paper or MT5 demo)
    ↓
 3. Order FILLED → Position OPENED
    - Entry price recorded
-   - SL and TP set (bot's pips)
+   - SL and TP set
    - P&L starts at $0.00
    ↓
-4. Every 60s:
+4. Every 60 s:
    - Current price updated
    - P&L recalculated
    - SL/TP checked
@@ -461,11 +499,12 @@ With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It 
 5. SL or TP hit → Position CLOSED
    - Exit price recorded
    - Final P&L logged
-   - Removed from open positions
 ```
+
 ---
 
 ## 🗺️ Roadmap
+
 ```
 [x] Phase 1: Data Layer — Market data + caching
 [x] Phase 2: Indicators & Signals — 6 indicators + voting engine
@@ -476,63 +515,48 @@ With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It 
 [x] Phase 7: Bot Scheduler — Automated trading loop
 [x] Phase 8: Position Management — SL/TP auto-close + P&L
 [x] Phase 9: Supabase Migration — Cloud database
-[x] Phase 10: UI Overhaul — Dark + Glass + Bento theme
-[] Phase 11: MetaTrader Bridge — Real broker execution (XM, HFM, IC Markets)
-[] Phase 12: Notifications — Email/push alerts
-[] Phase 13: Mobile Responsive — Phone-friendly UI
-[] Phase 14: Custom Strategy Builder — User-created strategies
-[] Phase 15: Deployment — AWS/DigitalOcean production
+[x] Phase 10: UI Overhaul — Dark + Glass + Bento theme (shared by the family)
+[~] Phase 11: MetaTrader Bridge — MT5 candles and demo orders done; real accounts still refused by design
+[x] Phase 12: Strategy Upgrade — SignalForge strategies, Auto regime, ATR stops, held-out tests
+[ ] Phase 13: Family hub — show SignalForge, ScalpForge and CryptoForge status in TradeForge
+[ ] Phase 14: Notifications — Email/push alerts
+[ ] Phase 15: Mobile Responsive — Phone-friendly UI
+[ ] Phase 16: Custom Strategy Builder — User-created strategies
+[ ] Phase 17: Deployment — Cloud hosting
 ```
----
-## 🖼️ Screenshots
-
-### Dashboard
-*Live signals for EURUSD, GBPUSD, BTCUSD with confidence scoring*
-
-### Trading
-*Bot management, open positions with P&L, manual trade form, order history*
-
-### Charts
-*Interactive candlestick chart with RSI, MACD, and Bollinger Bands overlays*
-
-### Strategies
-*Browse all 4 strategies with timeframe and indicators (win rates appear only from real backtests)*
-
-### Backtesting
-*Run backtests with equity curve and trade-by-trade history*
-
-### Learn
-*5 educational modules covering trading fundamentals*
 
 ---
+
 ## 🔒 Security Notes
 
-- .env is gitignored — API keys and DB URLs never committed
+- `.env` is gitignored, so API keys and database URLs are never committed
 - JWT tokens expire after 24 hours
-- Bcrypt/sha256_crypt password hashing
+- Bcrypt (or sha256_crypt fallback) password hashing
 - Parameterized SQL queries prevent injection
-- CORS restricted to localhost during dev
+- MT5 orders only go to **demo** accounts, only with `LIVE_TRADING_ENABLED=true`, and only through the risk guard
+- TradeForge never sees or stores your MT5 password: it talks to the terminal that is already logged in
+- CORS is restricted to localhost during development
 
 ---
-## 🤝 Contributing
 
-This is a personal project, but suggestions are welcome. Open an issue if you spot a bug or have an idea.
-
----
 ## 📝 License
 
 Private - Personal Project
 
 ---
+
 ## 🙏 Acknowledgments
 
-- Twelve Data — Free market data API
+- MetaQuotes — MetaTrader5 Python package
+- Twelve Data — free market data API
 - TradingView — Lightweight Charts library
-- Supabase — Free PostgreSQL hosting
-- FastAPI — Modern Python backend
-- Vite — Fast frontend tooling
+- Supabase — free PostgreSQL hosting
+- FastAPI and Vite — backend and frontend tooling
 
 ---
-### Built because I am way to lazy to be physically analyzing the market all the GAWD DAMN TIME ✌️🫩 by Godfrey Nosenga
 
-**Last Updated**: 2026-09-11
+### Built because I am way too lazy to be physically analyzing the market all the GAWD DAMN TIME ✌️🫩 by Godfrey Nosenga
+
+**The TradeForge family:** [TradeForge](https://github.com/Nosenga/TradeForge) · [SignalForge](https://github.com/Nosenga/SignalForge) · [ScalpForge](https://github.com/Nosenga/ScalpForge) · [CryptoForge](https://github.com/Nosenga/CryptoForge)
+
+**Last Updated**: 2026-12-11
