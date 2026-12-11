@@ -2,7 +2,7 @@ from fastapi import FastAPI, Query, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import os
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from market_hours import MarketHours
 from database import create_bots_table, create_paper_accounts_table, get_market_data
@@ -526,6 +526,12 @@ class BacktestRequest(BaseModel):
     stop_mode: Literal["PIPS", "ATR"] = "PIPS"
     atr_mult: float = Field(2.5, gt=0, le=10)
     risk_reward: float = Field(2.0, gt=0, le=10)
+    # optional filters and exits (off when null)
+    session: Optional[Literal["london", "newyork", "london_ny"]] = None
+    max_spread_atr: Optional[float] = Field(None, gt=0, le=1)
+    breakeven_r: Optional[float] = Field(None, gt=0, le=10)
+    trail_atr: Optional[float] = Field(None, gt=0, le=10)
+    partial_r: Optional[float] = Field(None, gt=0, le=10)
 
 
 @app.post("/api/v1/backtest")
@@ -552,6 +558,11 @@ async def run_backtest(
             stop_mode=request.stop_mode,
             atr_mult=request.atr_mult,
             risk_reward=request.risk_reward,
+            session=request.session,
+            max_spread_atr=request.max_spread_atr,
+            breakeven_r=request.breakeven_r,
+            trail_atr=request.trail_atr,
+            partial_r=request.partial_r,
         )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Backtest failed: {e}")

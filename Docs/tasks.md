@@ -128,7 +128,11 @@
 - [x] ATR stop mode per bot and in backtests (SL = mult x ATR14, TP = R multiple); results in R
 - [x] 5m and 15m timeframes for bots, backtests and charts
 - [x] `compare_strategies.py`: all strategies x symbols x timeframes on MT5 history -> Docs/strategy-comparison.md
-- [ ] Run the comparison on MT5 history and pick which setups to demo-trade
+- [x] Run the comparison on MT5 history (all strategies negative overall; only some 4h setups held up)
+- [x] Backtest filters and exits: session, spread/ATR, breakeven, trailing stop, partial TP; gaps through a stop fill at the open
+- [x] `holdout_strategies.py`: tune on the older 70%, report on the newest 30% -> Docs/strategy-holdout.md
+- [ ] Run the held-out test; wire only the surviving filters/exits into live bots
+- [ ] Consider risk-% lot sizing (backtests in R assume equal risk per trade; bots use a fixed lot)
 
 ### Housekeeping
 - [x] requirements.txt updated

@@ -412,6 +412,8 @@ Strategies 5 to 8 need 220+ candles and, on 5m/15m/1h, only trade in the directi
 ### Comparing strategies
 With MT5 open, run `python compare_strategies.py` from `Backend/engine/src`. It backtests every strategy on every symbol and timeframe from MT5 history (no orders), and writes `Docs/strategy-comparison.md`, with results in R and split into two halves so lucky runs stand out.
 
+`python holdout_strategies.py` (add `--all` for every symbol and timeframe) is the stricter test. It tries optional filters and exits (London/New York session, spread vs ATR, breakeven at 1R, ATR trailing stop, half off at 1R) on the older 70% of history, picks per strategy, and reports only on the newest 30% that played no part in the choice. Output: `Docs/strategy-holdout.md`. These filters and exits exist in backtests (and `POST /api/v1/backtest`) only; live bots get the ones that survive this test.
+
 ---
 ## 🤖 How the Bot Works
 

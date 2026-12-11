@@ -18,7 +18,10 @@ Assumptions, kept deliberately simple and on the cautious side:
 - Spread is charged on every trade: BUY fills at ask (open + spread),
   SELL exits pay the spread on the way out.
 - SL/TP are checked against each bar's high and low. If one bar touches
-  both, the stop loss is assumed to hit first.
+  both, the stop loss is assumed to hit first. A bar that opens beyond the
+  stop (a gap) fills at its open, which is worse than the stop.
+- Optional filters and exits (session, spread/ATR, breakeven, trailing stop,
+  partial take profit) are off by default; see run_backtest.
 - One position at a time, like a bot (one open position per symbol).
 - A position still open at the end is closed at the last close.
 No commission, swap or slippage beyond the spread is modelled.
@@ -84,23 +87,35 @@ def load_history(symbol: str, timeframe: str) -> pd.DataFrame:
     return df.copy()
 
 
-def _close_trade(trade, exit_price, exit_time, reason, symbol, lot_size):
-    pnl = calc_pnl(trade["side"], trade["entry_price"], exit_price, lot_size,
+def _close_part(trade, frac, exit_price, symbol, lot_size):
+    """Close `frac` of the original position at exit_price; returns money P&L."""
+    pnl = calc_pnl(trade["side"], trade["entry_price"], exit_price, lot_size * frac,
                    symbol, exit_price=exit_price)
     sign = 1 if trade["side"] == "BUY" else -1
+    trade["_r"] += frac * sign * (exit_price - trade["entry_price"]) / trade["risk_distance"]
+    trade["_pnl"] += pnl
+    trade["_left"] -= frac
+    return pnl
+
+
+def _finish(trade, exit_price, exit_time, reason):
     trade.update({
         "action": "CLOSE",
         "exit_time": exit_time.isoformat(),
         "exit_price": exit_price,
         "exit_reason": reason,
-        "pnl": round(pnl, 2),
-        # result in units of the risk taken (spread included)
-        "r_multiple": round(sign * (exit_price - trade["entry_price"]) / trade["risk_distance"], 3),
+        "pnl": round(trade.pop("_pnl"), 2),
+        # result in units of the risk taken (spread and partial closes included)
+        "r_multiple": round(trade.pop("_r"), 3),
     })
-    return pnl
+    for k in ("_left", "_best", "_be", "_initial_sl"):
+        trade.pop(k, None)
 
 
 HTF_FILTERED = ("5m", "15m", "1h")
+
+# Entry sessions in UTC hours [start, end). London 07-16, New York 12-21.
+SESSIONS = {"london": (7, 16), "newyork": (12, 21), "london_ny": (7, 21)}
 
 
 def _pro_signals(strategy_id, df, symbol, timeframe, htf_history=None):
@@ -118,16 +133,44 @@ def _pro_signals(strategy_id, df, symbol, timeframe, htf_history=None):
     return sigs
 
 
+def signals_by_time(strategy_id, df, symbol, timeframe, htf_history=None):
+    """Every signal over a whole history, keyed by candle time, so many backtests can
+    reuse one scan. Strategies 1-4 see the same BOT_WINDOW candles as in run_backtest."""
+    if strategy_id in pro.PRO_IDS:
+        return {df.index[j]: s for j, s in _pro_signals(strategy_id, df, symbol, timeframe, htf_history).items()}
+    out = {}
+    for j in range(BOT_WINDOW - 1, len(df)):
+        s = run_strategy(strategy_id, df.iloc[j - BOT_WINDOW + 1:j + 1])
+        if s.get("action") in ("BUY", "SELL"):
+            out[df.index[j]] = s
+    return out
+
+
 def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
                  initial_balance=10000.0, lot_size=0.1,
                  stop_loss_pips=50, take_profit_pips=100,
                  min_confidence=0.6, spread_pips=None, history=None,
-                 stop_mode="PIPS", atr_mult=2.5, risk_reward=2.0, htf_history=None):
-    """Run a backtest. `history`/`htf_history` let tests pass DataFrames instead of calling the API."""
+                 stop_mode="PIPS", atr_mult=2.5, risk_reward=2.0, htf_history=None,
+                 session=None, breakeven_r=None, trail_atr=None,
+                 partial_r=None, partial_frac=0.5, max_spread_atr=None,
+                 precomputed=None):
+    """Run a backtest. `history`/`htf_history` let tests pass DataFrames instead of calling the API.
+
+    Optional filters and exits (all off by default):
+      session         'london' | 'newyork' | 'london_ny': only enter in those UTC hours
+      max_spread_atr  skip entries when spread > this fraction of ATR14 (quiet, costly markets)
+      breakeven_r     move the stop to entry once price has gone this many R in profit
+      trail_atr       trail the stop this many ATR14 behind the best price since entry
+      partial_r       close `partial_frac` of the position at this many R
+      risk_reward     0 = no fixed take profit (exit by stop/trailing only)
+    `precomputed` = signals_by_time(...) to skip rescanning (strategies 5-8).
+    """
     symbol = symbol.upper()
     stop_mode = (stop_mode or "PIPS").upper()
     if timeframe not in TIMEFRAME_SECONDS:
         return {"error": f"Unsupported timeframe {timeframe}"}
+    if session and session not in SESSIONS:
+        return {"error": f"Unknown session {session}"}
     try:
         calc_pnl("BUY", 1.0, 1.0, 1.0, symbol, exit_price=1.0)
     except ValueError as e:
@@ -154,8 +197,14 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     pip = pip_size(symbol)
     spread = (DEFAULT_SPREAD_PIPS.get(symbol, 2.0) if spread_pips is None else float(spread_pips)) * pip
     atr_values = pro.atr(df).to_numpy()
+    o, h, l, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "low", "close"))
+    times = df.index
+    hours = times.hour.to_numpy()
+    use_tp = risk_reward is not None and risk_reward > 0
 
-    if is_pro:
+    if precomputed is not None:
+        signal_at = lambda j: precomputed.get(times[j])  # noqa: E731
+    elif is_pro:
         pro_sigs = _pro_signals(strategy_id, df, symbol, timeframe, htf_history)
         signal_at = lambda j: pro_sigs.get(j)  # noqa: E731
     else:
@@ -165,70 +214,109 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     balance = float(initial_balance)
     trades = []
     equity_curve = []
-    open_trade = None
-    skipped_low_conf = 0
+    tr = None  # open trade
+    skipped = {"confidence": 0, "session": 0, "spread": 0}
 
     for i in range(test_start, len(df)):
-        bar = df.iloc[i]
-        ts = df.index[i]
+        ts = times[i]
 
         # 1) Enter at this bar's open if the previous closed bar gave a signal
-        if open_trade is None:
+        if tr is None:
             sig = signal_at(i - 1) or {}
             action = sig.get("action")
             if action in ("BUY", "SELL"):
+                a_prev = atr_values[i - 1]
                 if sig.get("confidence", 0) < min_confidence:
-                    skipped_low_conf += 1
+                    skipped["confidence"] += 1
+                elif session and not (SESSIONS[session][0] <= hours[i] < SESSIONS[session][1]):
+                    skipped["session"] += 1
+                elif max_spread_atr and not np.isnan(a_prev) and spread > max_spread_atr * a_prev:
+                    skipped["spread"] += 1
                 else:
-                    entry = bar["open"] + spread if action == "BUY" else bar["open"]
+                    sign = 1 if action == "BUY" else -1
+                    entry = o[i] + spread if action == "BUY" else o[i]
                     sl_dist = None
                     if stop_mode == "ATR":
                         if strategy_id == 7 and sig.get("sl_distance"):
                             sl_dist = float(sig["sl_distance"])
-                        elif not np.isnan(atr_values[i - 1]):
-                            sl_dist = atr_mult * atr_values[i - 1]
+                        elif not np.isnan(a_prev):
+                            sl_dist = atr_mult * a_prev
                     if sl_dist:
-                        sign = 1 if action == "BUY" else -1
-                        sl, tp = entry - sign * sl_dist, entry + sign * risk_reward * sl_dist
+                        sl = entry - sign * sl_dist
+                        tp = entry + sign * risk_reward * sl_dist if use_tp else None
                     else:
                         sl, tp = compute_stop_and_target(action, entry, symbol,
                                                          stop_loss_pips, take_profit_pips)
-                    open_trade = {
+                    tr = {
                         "action": action, "side": action,
                         "strategy": sig.get("strategy"),
                         "entry_time": ts.isoformat(), "entry_price": entry,
                         "stop_loss": sl, "take_profit": tp,
                         "risk_distance": abs(entry - sl),
+                        "partial_taken": False,
                         "exit_time": None, "exit_price": None, "pnl": None,
+                        "_r": 0.0, "_pnl": 0.0, "_left": 1.0, "_best": entry,
+                        "_be": False, "_initial_sl": sl,
                     }
-                    trades.append(open_trade)
+                    trades.append(tr)
 
-        # 2) Check SL/TP on this bar's range (stop loss first if both touched)
-        if open_trade is not None:
-            sl, tp = open_trade["stop_loss"], open_trade["take_profit"]
-            if open_trade["side"] == "BUY":       # exits at bid
-                hit_sl, hit_tp = bar["low"] <= sl, bar["high"] >= tp
-            else:                                 # exits at ask = bid + spread
-                hit_sl, hit_tp = bar["high"] + spread >= sl, bar["low"] + spread <= tp
-            if hit_sl or hit_tp:
-                price, reason = (sl, "stop_loss") if hit_sl else (tp, "take_profit")
-                balance += _close_trade(open_trade, price, ts, reason, symbol, lot_size)
-                open_trade["balance"] = round(balance, 2)
-                open_trade = None
+        # 2) Exits on this bar's range (stop first if several levels are touched)
+        if tr is not None:
+            buy = tr["side"] == "BUY"
+            sign = 1 if buy else -1
+            # prices the position exits at: bid for BUY, ask (= bid + spread) for SELL
+            lo, hi = (l[i], h[i]) if buy else (l[i] + spread, h[i] + spread)
+            adverse, favour = (lo, hi) if buy else (hi, lo)
+            d, entry, sl, tp = tr["risk_distance"], tr["entry_price"], tr["stop_loss"], tr["take_profit"]
+            done = None
+            if sign * (adverse - sl) <= 0:
+                reason = "stop_loss"
+                if sl != tr["_initial_sl"]:
+                    reason = "breakeven" if abs(sl - entry) < 1e-12 else "trailing_stop"
+                # a bar that opens beyond the stop (gap) fills at its open, not at the stop
+                open_px = o[i] if buy else o[i] + spread
+                px = open_px if sign * (open_px - sl) < 0 else sl
+                balance += _close_part(tr, tr["_left"], px, symbol, lot_size)
+                done = (px, reason)
+            else:
+                if partial_r and not tr["partial_taken"]:
+                    level = entry + sign * partial_r * d
+                    if sign * (favour - level) >= 0:
+                        balance += _close_part(tr, partial_frac, level, symbol, lot_size)
+                        tr["partial_taken"] = True
+                if tp is not None and sign * (favour - tp) >= 0:
+                    balance += _close_part(tr, tr["_left"], tp, symbol, lot_size)
+                    done = (tp, "take_profit")
+            if done:
+                _finish(tr, done[0], ts, done[1])
+                tr["balance"] = round(balance, 2)
+                tr = None
+            else:
+                # 3) manage the stop for the next bar using this bar's best price
+                best = max(tr["_best"], favour) if buy else min(tr["_best"], favour)
+                tr["_best"] = best
+                new_sl = sl
+                if breakeven_r and sign * (best - (entry + sign * breakeven_r * d)) >= 0:
+                    new_sl = entry if sign * (entry - new_sl) > 0 else new_sl
+                if trail_atr and not np.isnan(atr_values[i]):
+                    cand = best - sign * trail_atr * atr_values[i]
+                    if sign * (cand - new_sl) > 0:
+                        new_sl = cand
+                tr["stop_loss"] = new_sl
 
-        # 3) Mark to market at the close
+        # 4) Mark to market at the close
         equity = balance
-        if open_trade is not None:
-            mark = bar["close"] if open_trade["side"] == "BUY" else bar["close"] + spread
-            equity += calc_pnl(open_trade["side"], open_trade["entry_price"], mark,
-                               lot_size, symbol, exit_price=mark)
+        if tr is not None:
+            mark = c[i] if tr["side"] == "BUY" else c[i] + spread
+            equity += calc_pnl(tr["side"], tr["entry_price"], mark,
+                               lot_size * tr["_left"], symbol, exit_price=mark)
         equity_curve.append({"timestamp": ts.isoformat(), "balance": round(equity, 2)})
 
-    if open_trade is not None:
-        last = df.iloc[-1]
-        price = last["close"] if open_trade["side"] == "BUY" else last["close"] + spread
-        balance += _close_trade(open_trade, price, df.index[-1], "end_of_test", symbol, lot_size)
-        open_trade["balance"] = round(balance, 2)
+    if tr is not None:
+        price = c[-1] if tr["side"] == "BUY" else c[-1] + spread
+        balance += _close_part(tr, tr["_left"], price, symbol, lot_size)
+        _finish(tr, price, times[-1], "end_of_test")
+        tr["balance"] = round(balance, 2)
         equity_curve[-1]["balance"] = round(balance, 2)
 
     closed = [t for t in trades if t["action"] == "CLOSE"]
@@ -238,7 +326,9 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     total_loss = abs(sum(t["pnl"] for t in losses))
     # None = undefined (no losing trades); the UI shows a dash
     profit_factor = (total_profit / total_loss) if total_loss > 0 else None
-    total_r = sum(t["r_multiple"] for t in closed)
+    rs = [t["r_multiple"] for t in closed]
+    total_r = sum(rs)
+    loss_r = -sum(r for r in rs if r < 0)
 
     peak, max_dd = float(initial_balance), 0.0
     for point in equity_curve:
@@ -263,12 +353,15 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
         "losing_trades": len(losses),
         "win_rate": (len(wins) / len(closed) * 100) if closed else 0.0,
         "profit_factor": profit_factor,
+        # profit factor in R (every trade risks the same): what risk-% sizing would see
+        "profit_factor_r": (sum(r for r in rs if r > 0) / loss_r) if loss_r > 0 else None,
         "total_r": round(total_r, 2),
         "avg_r": round(total_r / len(closed), 3) if closed else 0.0,
         "max_drawdown": max_dd,
         "total_profit": round(total_profit, 2),
         "total_loss": round(total_loss, 2),
-        "signals_below_confidence": skipped_low_conf,
+        "signals_below_confidence": skipped["confidence"],
+        "signals_skipped": skipped,
         "assumptions": {
             "lot_size": lot_size,
             "stop_mode": stop_mode,
@@ -278,7 +371,15 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
             "risk_reward": risk_reward,
             "spread_pips": spread / pip,
             "min_confidence": min_confidence,
-            "fill": "next bar open; SL before TP if both hit in one bar; no commission or swap",
+            "session": session,
+            "max_spread_atr": max_spread_atr,
+            "breakeven_r": breakeven_r,
+            "trail_atr": trail_atr,
+            "partial_r": partial_r,
+            "partial_frac": partial_frac if partial_r else None,
+            "fill": "next bar open; stop before targets if both hit in one bar; a gap through "
+                    "the stop fills at the open; stop moves (breakeven/trailing) apply from the "
+                    "next bar; no commission or swap",
         },
         "trades": closed,
         "equity_curve": equity_curve,
