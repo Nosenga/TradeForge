@@ -131,7 +131,9 @@
 - [x] Run the comparison on MT5 history (all strategies negative overall; only some 4h setups held up)
 - [x] Backtest filters and exits: session, spread/ATR, breakeven, trailing stop, partial TP; gaps through a stop fill at the open
 - [x] `holdout_strategies.py`: tune on the older 70%, report on the newest 30% -> Docs/strategy-holdout.md
-- [ ] Run the held-out test; wire only the surviving filters/exits into live bots
+- [x] Run the held-out test (picked variants overfit: -117R vs baseline +15R; only the spread filter helped, breakeven/trailing/partial hurt)
+- [x] Spread filter for live bots (max_spread_atr, 10% of ATR14)
+- [ ] Demo-trade from week of 2026-12-14: XAUUSD 4h EMA Pullback + XAUUSD 15m Auto (regime), 0.01 lot, ATR 2.5 / 2R, spread filter; compare live R with the backtest
 - [ ] Consider risk-% lot sizing (backtests in R assume equal risk per trade; bots use a fixed lot)
 
 ### Housekeeping

@@ -92,6 +92,7 @@ export const bots = {
     stop_mode?: 'PIPS' | 'ATR';
     atr_mult?: number;
     risk_reward?: number;
+    max_spread_atr?: number | null;
   }) => api.post('/api/v1/bots/create', data),
   
   // Start a bot

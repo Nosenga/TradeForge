@@ -117,3 +117,30 @@ def test_holdout_helpers():
     assert ht.sample_flag(10) == "too few trades" and ht.sample_flag(50) == "small sample"
     assert ht.sample_flag(150) == ""
     assert set(ht.VARIANTS) >= {"base", "session", "spread", "be1", "trail", "partial_be"}
+
+
+# ------------------------------------------------------------------ live spread filter
+
+def test_live_spread_filter(monkeypatch):
+    import bot_scheduler as bs
+
+    class B:
+        symbol, max_spread_atr = "XAUUSD", 0.10
+    sig = {"atr": 5.0}                                   # gold ATR $5
+    assert bs.spread_too_wide(B, sig, spread=0.34) is None
+    assert "more than 10% of ATR" in bs.spread_too_wide(B, sig, spread=0.60)
+    B.max_spread_atr = None
+    assert bs.spread_too_wide(B, sig, spread=99) is None  # filter off
+    B.max_spread_atr = 0.10
+    assert bs.spread_too_wide(B, {"atr": None}, spread=99) is None
+    # MT5 unreadable: falls back to the typical spread (XAUUSD 30 pips = $0.30)
+    monkeypatch.setattr(bs, "current_spread", lambda s: None)
+    assert bs.spread_too_wide(B, {"atr": 2.0}) is not None      # 0.30 > 0.20
+    assert bs.spread_too_wide(B, {"atr": 5.0}) is None          # 0.30 < 0.50
+
+
+def test_bot_keeps_max_spread_atr():
+    import bot_scheduler as bs
+    bot = bs.TradingBot(1, 1, 6, "XAUUSD", "4h", 0.01, stop_mode="ATR", max_spread_atr=0.1)
+    assert bot.max_spread_atr == pytest.approx(0.1)
+    assert bs.TradingBot(2, 1, 6, "XAUUSD", "4h", 0.01).max_spread_atr is None

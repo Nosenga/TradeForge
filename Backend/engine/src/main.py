@@ -693,6 +693,8 @@ class CreateBotRequest(BaseModel):
     stop_mode: Literal["PIPS", "ATR"] = "PIPS"
     atr_mult: float = Field(2.5, gt=0, le=10)
     risk_reward: float = Field(2.0, gt=0, le=10)
+    # skip entries when spread > this fraction of ATR14 (0.10 = 10%); null = off
+    max_spread_atr: Optional[float] = Field(None, gt=0, le=1)
     timeframe: Literal["5m", "15m", "1h", "4h", "1d"] = "1h"
     strategy_id: int = Field(..., ge=1, le=8)
 
@@ -719,7 +721,8 @@ async def create_bot(
         execution_mode=request.execution_mode,
         stop_mode=request.stop_mode,
         atr_mult=request.atr_mult,
-        risk_reward=request.risk_reward
+        risk_reward=request.risk_reward,
+        max_spread_atr=request.max_spread_atr
     )
     
     if 'error' in result:

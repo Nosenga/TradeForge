@@ -44,6 +44,41 @@ def stop_distances(bot, signal: dict) -> Optional[tuple]:
     return sl, float(bot.risk_reward) * sl
 
 
+def current_spread(symbol: str) -> Optional[float]:
+    """Live spread (ask - bid) in price units from MT5, or None if MT5 can't be read."""
+    try:
+        import mt5_executor
+        mt5 = mt5_executor.ensure_connected()
+        tick = mt5.symbol_info_tick(mt5_executor.broker_symbol(symbol))
+        if tick is None or not tick.ask or not tick.bid:
+            return None
+        return float(tick.ask) - float(tick.bid)
+    except Exception:
+        return None
+
+
+def spread_too_wide(bot, signal: dict, spread: Optional[float] = None) -> Optional[str]:
+    """Spread filter (the one filter that helped in the held-out test).
+
+    Returns a reason to skip the trade when spread > bot.max_spread_atr x ATR14,
+    else None. Off when max_spread_atr is not set. If the live spread can't be
+    read, the typical spread from backtest.DEFAULT_SPREAD_PIPS is used.
+    """
+    limit = getattr(bot, "max_spread_atr", None)
+    atr_now = signal.get("atr")
+    if not limit or not atr_now:
+        return None
+    if spread is None:
+        spread = current_spread(bot.symbol)
+    if spread is None:
+        from backtest import DEFAULT_SPREAD_PIPS   # lazy: backtest imports this module
+        spread = DEFAULT_SPREAD_PIPS.get(bot.symbol.upper(), 2.0) * pip_size(bot.symbol)
+    if spread > float(limit) * float(atr_now):
+        return (f"spread {spread / pip_size(bot.symbol):.1f} pips is more than "
+                f"{float(limit) * 100:.0f}% of ATR ({float(atr_now) / pip_size(bot.symbol):.1f} pips)")
+    return None
+
+
 def compute_stop_and_target(action: str, price: float, symbol: str,
                             stop_loss_pips: int,
                             take_profit_pips: int) -> tuple:
@@ -68,7 +103,8 @@ class TradingBot:
                  timeframe: str, lot_size: float, risk_percent: float = 1.0,
                  stop_loss_pips: int = 50, take_profit_pips: int = 100,
                  min_confidence: float = 0.6, execution_mode: str = "PAPER",
-                 stop_mode: str = "PIPS", atr_mult: float = 2.5, risk_reward: float = 2.0):
+                 stop_mode: str = "PIPS", atr_mult: float = 2.5, risk_reward: float = 2.0,
+                 max_spread_atr: Optional[float] = None):
         self.bot_id = bot_id
         self.user_id = user_id
         self.strategy_id = strategy_id
@@ -85,6 +121,8 @@ class TradingBot:
         self.stop_mode = (stop_mode or "PIPS").upper()
         self.atr_mult = float(atr_mult or 2.5)
         self.risk_reward = float(risk_reward or 2.0)
+        # skip entries when spread > this fraction of ATR14 (None = off)
+        self.max_spread_atr = float(max_spread_atr) if max_spread_atr else None
         # candle timestamp of the last MT5 order, so one signal = one order
         self.last_traded_candle = None
         
@@ -116,7 +154,8 @@ class BotScheduler:
                    risk_percent: float = 1.0, stop_loss_pips: int = 50,
                    take_profit_pips: int = 100, min_confidence: float = 0.6,
                    execution_mode: str = "PAPER", stop_mode: str = "PIPS",
-                   atr_mult: float = 2.5, risk_reward: float = 2.0) -> dict:
+                   atr_mult: float = 2.5, risk_reward: float = 2.0,
+                   max_spread_atr: Optional[float] = None) -> dict:
         """Create and save a new bot."""
         stop_mode = (stop_mode or "PIPS").upper()
         if stop_mode not in ("PIPS", "ATR"):
@@ -132,14 +171,14 @@ class BotScheduler:
                         user_id, strategy_id, symbol, timeframe,
                         lot_size, risk_percent, stop_loss_pips,
                         take_profit_pips, min_confidence, status, execution_mode,
-                        stop_mode, atr_mult, risk_reward
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        stop_mode, atr_mult, risk_reward, max_spread_atr
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id
                 """, (
                     user_id, strategy_id, symbol, timeframe,
                     lot_size, risk_percent, stop_loss_pips,
                     take_profit_pips, min_confidence, "STOPPED", execution_mode,
-                    stop_mode, atr_mult, risk_reward
+                    stop_mode, atr_mult, risk_reward, max_spread_atr
                 ))
                 
                 bot_id = cur.fetchone()[0]
@@ -160,7 +199,8 @@ class BotScheduler:
                     execution_mode=execution_mode,
                     stop_mode=stop_mode,
                     atr_mult=atr_mult,
-                    risk_reward=risk_reward
+                    risk_reward=risk_reward,
+                    max_spread_atr=max_spread_atr
                 )
                 self.bots[bot_id] = bot
                 
@@ -389,6 +429,12 @@ class BotScheduler:
             print(f"⚠️  Bot {bot.bot_id}: Signal {action} below confidence threshold ({confidence:.2f} < {bot.min_confidence})")
             return
 
+        too_wide = spread_too_wide(bot, signal)
+        if too_wide:
+            self.log_bot_event(bot.bot_id, bot.user_id, "INFO", f"{action} skipped: {too_wide}",
+                               symbol=bot.symbol)
+            return
+
         if is_mt5:
             self._execute_mt5(bot, signal, action)
             return
@@ -444,9 +490,9 @@ class BotScheduler:
             cur = conn.cursor()
             try:
                 if user_id:
-                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
+                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward, max_spread_atr FROM bots WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
                 else:
-                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots ORDER BY created_at DESC")
+                    cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward, max_spread_atr FROM bots ORDER BY created_at DESC")
                 
                 rows = cur.fetchall()
                 return [{
@@ -467,6 +513,7 @@ class BotScheduler:
                     'stop_mode': row[14] or 'PIPS',
                     'atr_mult': float(row[15] or 2.5),
                     'risk_reward': float(row[16] or 2.0),
+                    'max_spread_atr': float(row[17]) if row[17] is not None else None,
                 } for row in rows]
             except Exception as e:
                 print(f"❌ Error getting bots: {e}")
@@ -479,7 +526,7 @@ class BotScheduler:
         with db_connection() as conn:
             cur = conn.cursor()
             try:
-                cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward FROM bots")
+                cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward, max_spread_atr FROM bots")
                 rows = cur.fetchall()
 
                 for row in rows:
@@ -497,7 +544,8 @@ class BotScheduler:
                         execution_mode=row[13] or "PAPER",
                         stop_mode=row[14] or "PIPS",
                         atr_mult=float(row[15] or 2.5),
-                        risk_reward=float(row[16] or 2.0)
+                        risk_reward=float(row[16] or 2.0),
+                        max_spread_atr=row[17]
                     )
                     bot.status = row[10]
 

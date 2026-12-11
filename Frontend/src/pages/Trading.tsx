@@ -35,6 +35,7 @@ interface Bot {
   stop_mode?: 'PIPS' | 'ATR';
   atr_mult?: number;
   risk_reward?: number;
+  max_spread_atr?: number | null;
   status: string;
   created_at: string;
   updated_at: string;
@@ -116,7 +117,8 @@ const Trading: React.FC = () => {
     execution_mode: 'PAPER' as 'PAPER' | 'MT5',
     stop_mode: 'PIPS' as 'PIPS' | 'ATR',
     atr_mult: 2.5,
-    risk_reward: 2.0
+    risk_reward: 2.0,
+    max_spread_atr: 0.1 as number | null
   });
 
   // Load strategies ONCE
@@ -236,6 +238,7 @@ const Trading: React.FC = () => {
         stop_mode: botForm.stop_mode,
         atr_mult: botForm.atr_mult,
         risk_reward: botForm.risk_reward,
+        max_spread_atr: botForm.max_spread_atr,
         status: 'STOPPED',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
@@ -621,6 +624,7 @@ const Trading: React.FC = () => {
                         {bot.stop_mode === 'ATR'
                           ? `SL ${bot.atr_mult ?? 2.5}×ATR, TP ${bot.risk_reward ?? 2}R`
                           : `SL ${bot.stop_loss_pips} / TP ${bot.take_profit_pips} pips`}
+                        {bot.max_spread_atr ? ` • spread ≤ ${Math.round(bot.max_spread_atr * 100)}% ATR` : ''}
                       </p>
                     </div>
                     <span className={`badge ${
@@ -1008,6 +1012,17 @@ const Trading: React.FC = () => {
                   >
                     <option value="PAPER">Paper (simulated)</option>
                     <option value="MT5">MT5 demo account</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Spread filter</label>
+                  <select
+                    value={botForm.max_spread_atr ?? ''}
+                    onChange={(e) => setBotForm({ ...botForm, max_spread_atr: e.target.value ? parseFloat(e.target.value) : null })}
+                    className="input"
+                  >
+                    <option value="0.1">Skip if spread &gt; 10% of ATR</option>
+                    <option value="">Off</option>
                   </select>
                 </div>
                 <div>
