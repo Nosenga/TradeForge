@@ -148,3 +148,19 @@ def test_find_symbols(ex, monkeypatch):
     fake.symbols_get = lambda group: (NS(name="BTCUSD.x", description="Bitcoin", visible=False),) if group == "*BTC*" else ()
     use(ex, monkeypatch, fake)
     assert ex.find_symbols("btc") == [{"name": "BTCUSD.x", "description": "Bitcoin", "visible": False}]
+
+
+def test_btc_uses_dollar_pips_and_mapped_name(ex, monkeypatch):
+    monkeypatch.setenv("MT5_SYMBOL_MAP", "BTCUSD=#BTCUSD")
+    fake = make_fake()
+    fake.symbol_info = lambda s: NS(visible=True, filling_mode=2) if s == "#BTCUSD" else None
+    fake.symbol_info_tick = lambda s: NS(bid=90000.0, ask=90030.0)
+    use(ex, monkeypatch, fake)
+    lim = risk_guard.RiskLimits(live_trading_enabled=True, max_lot_size=0.1, max_open_positions=3,
+                                max_daily_loss_percent=2.0, allowed_symbols=["BTCUSD"])
+    r = ex.place_order("BTCUSD", "BUY", 0.01, stop_loss=None,
+                       stop_loss_pips=500, take_profit_pips=1000, limits=lim)
+    assert r["success"], r
+    req = fake.sent[0]
+    assert req["symbol"] == "#BTCUSD"
+    assert req["sl"] == pytest.approx(89530.0) and req["tp"] == pytest.approx(91030.0)

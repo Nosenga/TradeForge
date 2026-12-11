@@ -123,6 +123,12 @@ export const account = {
     api.post(`/api/v1/account/reset${newBalance ? `?new_balance=${newBalance}` : ''}`),
 };
 
+export const mt5 = {
+  status: () => api.get('/api/v1/mt5/status'),
+  closeAll: () => api.post('/api/v1/mt5/close-all'),
+  symbols: (search: string = '') => api.get(`/api/v1/mt5/symbols?search=${encodeURIComponent(search)}`),
+};
+
 export const news = {
   get: (category: string = 'forex', limit: number = 5) => 
     api.get(`/api/v1/news?category=${category}&limit=${limit}`),

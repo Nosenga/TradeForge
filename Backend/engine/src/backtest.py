@@ -40,6 +40,7 @@ DEFAULT_SPREAD_PIPS = {
     "USDJPY": 1.5,
     "USDCAD": 2.0,
     "XAUUSD": 30.0,   # 30 x 0.01 = $0.30
+    "BTCUSD": 30.0,   # 30 x $1 = $30
 }
 
 _history_cache = {}

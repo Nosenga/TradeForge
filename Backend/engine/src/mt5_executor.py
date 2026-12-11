@@ -146,8 +146,10 @@ def _filling_mode(mt5, info) -> int:
 
 
 def pip_size(symbol: str) -> float:
-    """Same rule as bot_scheduler.pip_size: 0.01 for gold and JPY pairs, else 0.0001."""
+    """Same rule as bot_scheduler.pip_size: $1 for BTC, 0.01 for gold and JPY, else 0.0001."""
     symbol = symbol.upper()
+    if symbol.startswith("BTC"):
+        return 1.0
     return 0.01 if symbol == "XAUUSD" or "JPY" in symbol else 0.0001
 
 

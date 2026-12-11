@@ -8,7 +8,7 @@ const Chart: React.FC = () => {
   const [showMACD, setShowMACD] = useState(true);
   const [showBollinger, setShowBollinger] = useState(true);
 
-  const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
+  const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD'];
   const timeframes = ['1h', '4h', '1d'];
 
   return (

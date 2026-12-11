@@ -145,6 +145,7 @@ const Backtest: React.FC = () => {
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
               <option value="XAUUSD">XAUUSD</option>
+              <option value="BTCUSD">BTCUSD</option>
             </select>
           </div>
           <div>

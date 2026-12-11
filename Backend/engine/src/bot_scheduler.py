@@ -16,6 +16,8 @@ from market_hours import MarketHours
 
 def pip_size(symbol: str) -> float:
     symbol = symbol.upper()
+    if symbol.startswith("BTC"):
+        return 1.0          # $1 per "pip" for Bitcoin: 50 pips SL = $50
     if symbol == "XAUUSD" or "JPY" in symbol:
         return 0.01
     return 0.0001

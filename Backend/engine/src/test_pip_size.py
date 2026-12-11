@@ -40,6 +40,7 @@ def test_pip_size_by_symbol(scheduler_module):
     assert scheduler_module.pip_size("XAUUSD") == 0.01
     assert scheduler_module.pip_size("USDJPY") == 0.01
     assert scheduler_module.pip_size("EURUSD") == 0.0001
+    assert scheduler_module.pip_size("BTCUSD") == 1.0
     assert scheduler_module.pip_size("xauusd") == 0.01
 
 

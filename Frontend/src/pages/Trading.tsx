@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import api, { trading, bots as botApi, account as accountApi } from '../api/client';
 import { Skeleton, SkeletonStats, SkeletonBotRow, SkeletonTableRow } from '../components/Skeleton';
+import Mt5Panel from '../components/Mt5Panel';
 
 interface Bot {
   bot_id: number;
@@ -440,6 +441,9 @@ const Trading: React.FC = () => {
         </div>
       )}
 
+      {/* MT5 demo account (only shown to the MT5 owner) */}
+      <Mt5Panel />
+
       {/* Paper Account Overview */}
       {account && (
         <div className="glass p-6 border-trade-blue/30">
@@ -730,6 +734,7 @@ const Trading: React.FC = () => {
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
               <option value="XAUUSD">XAUUSD</option>
+              <option value="BTCUSD">BTCUSD</option>
             </select>
           </div>
           <div>
@@ -870,6 +875,7 @@ const Trading: React.FC = () => {
                     <option value="EURUSD">EURUSD</option>
                     <option value="USDJPY">USDJPY</option>
                     <option value="XAUUSD">XAUUSD</option>
+                    <option value="BTCUSD">BTCUSD</option>
                     <option value="GBPUSD">GBPUSD</option>
                   </select>
                 </div>
