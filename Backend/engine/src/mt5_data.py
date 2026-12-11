@@ -30,6 +30,7 @@ PROBE_SYMBOL = "EURUSD"
 
 def _timeframe(mt5, interval: str):
     table = {
+        "5m": mt5.TIMEFRAME_M5,
         "15m": mt5.TIMEFRAME_M15,
         "1h": mt5.TIMEFRAME_H1,
         "4h": mt5.TIMEFRAME_H4,

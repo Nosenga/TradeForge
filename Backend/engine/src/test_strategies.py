@@ -50,6 +50,8 @@ def test_analyze_symbol_returns_signal_and_latest_candle(monkeypatch, strategies
         "reasons": ["Test signal"],
         "strategy": "Test strategy",
         "strategy_id": 2,
+        "sl_distance": None,
+        "atr": pytest.approx(0.02),
     }
     get_market_data.assert_called_once_with("EURUSD", "1h", 20)
     assert run_strategy.call_args.args[0] == 2

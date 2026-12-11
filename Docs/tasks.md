@@ -121,6 +121,21 @@
 - [x] Market data from MT5 (MARKET_DATA_PROVIDER=mt5): candles for bots, charts, signals and backtests; Twelve Data optional
 - [ ] Watch the first MT5 demo bot trades; then consider closing MT5 positions on opposite signals
 
+### Strategy upgrade (2026-12-11)
+- [x] Bots read 500 candles (was 100)
+- [x] New strategies: EMA Trend (5), EMA Pullback (6), SMC Sweep (7) ported from SignalForge; H4 trend filter on M5/M15/H1
+- [x] Auto (regime) strategy (8): ADX(14) picks trend vs range setups
+- [x] ATR stop mode per bot and in backtests (SL = mult x ATR14, TP = R multiple); results in R
+- [x] 5m and 15m timeframes for bots, backtests and charts
+- [x] `compare_strategies.py`: all strategies x symbols x timeframes on MT5 history -> Docs/strategy-comparison.md
+- [x] Run the comparison on MT5 history (all strategies negative overall; only some 4h setups held up)
+- [x] Backtest filters and exits: session, spread/ATR, breakeven, trailing stop, partial TP; gaps through a stop fill at the open
+- [x] `holdout_strategies.py`: tune on the older 70%, report on the newest 30% -> Docs/strategy-holdout.md
+- [x] Run the held-out test (picked variants overfit: -117R vs baseline +15R; only the spread filter helped, breakeven/trailing/partial hurt)
+- [x] Spread filter for live bots (max_spread_atr, 10% of ATR14)
+- [ ] Demo-trade from week of 2026-12-14: XAUUSD 4h EMA Pullback + XAUUSD 15m Auto (regime), 0.01 lot, ATR 2.5 / 2R, spread filter; compare live R with the backtest
+- [ ] Consider risk-% lot sizing (backtests in R assume equal risk per trade; bots use a fixed lot)
+
 ### Housekeeping
 - [x] requirements.txt updated
 - [x] Backend startup clean

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import api, { trading, bots as botApi, account as accountApi } from '../api/client';
 import { Skeleton, SkeletonStats, SkeletonBotRow, SkeletonTableRow } from '../components/Skeleton';
+import Mt5Panel from '../components/Mt5Panel';
 
 interface Bot {
   bot_id: number;
@@ -31,6 +32,10 @@ interface Bot {
   take_profit_pips: number;
   min_confidence: number;
   execution_mode?: 'PAPER' | 'MT5';
+  stop_mode?: 'PIPS' | 'ATR';
+  atr_mult?: number;
+  risk_reward?: number;
+  max_spread_atr?: number | null;
   status: string;
   created_at: string;
   updated_at: string;
@@ -109,7 +114,11 @@ const Trading: React.FC = () => {
     stop_loss_pips: 50,
     take_profit_pips: 100,
     min_confidence: 0.6,
-    execution_mode: 'PAPER' as 'PAPER' | 'MT5'
+    execution_mode: 'PAPER' as 'PAPER' | 'MT5',
+    stop_mode: 'PIPS' as 'PIPS' | 'ATR',
+    atr_mult: 2.5,
+    risk_reward: 2.0,
+    max_spread_atr: 0.1 as number | null
   });
 
   // Load strategies ONCE
@@ -226,6 +235,10 @@ const Trading: React.FC = () => {
         take_profit_pips: botForm.take_profit_pips,
         min_confidence: botForm.min_confidence,
         execution_mode: botForm.execution_mode,
+        stop_mode: botForm.stop_mode,
+        atr_mult: botForm.atr_mult,
+        risk_reward: botForm.risk_reward,
+        max_spread_atr: botForm.max_spread_atr,
         status: 'STOPPED',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
@@ -440,6 +453,9 @@ const Trading: React.FC = () => {
         </div>
       )}
 
+      {/* MT5 demo account (only shown to the MT5 owner) */}
+      <Mt5Panel />
+
       {/* Paper Account Overview */}
       {account && (
         <div className="glass p-6 border-trade-blue/30">
@@ -603,7 +619,12 @@ const Trading: React.FC = () => {
                       <h3 className="text-text-primary font-medium">Bot #{bot.bot_id}</h3>
                       <p className="text-text-tertiary text-xs font-mono">
                         {bot.symbol} • {bot.timeframe} • {bot.lot_size} lots •{' '}
-                        {bot.execution_mode === 'MT5' ? 'MT5 demo' : 'Paper'}
+                        {bot.execution_mode === 'MT5' ? 'MT5 demo' : 'Paper'} •{' '}
+                        {strategies.find((s) => s.id === bot.strategy_id)?.name ?? `Strategy ${bot.strategy_id}`} •{' '}
+                        {bot.stop_mode === 'ATR'
+                          ? `SL ${bot.atr_mult ?? 2.5}×ATR, TP ${bot.risk_reward ?? 2}R`
+                          : `SL ${bot.stop_loss_pips} / TP ${bot.take_profit_pips} pips`}
+                        {bot.max_spread_atr ? ` • spread ≤ ${Math.round(bot.max_spread_atr * 100)}% ATR` : ''}
                       </p>
                     </div>
                     <span className={`badge ${
@@ -730,6 +751,7 @@ const Trading: React.FC = () => {
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
               <option value="XAUUSD">XAUUSD</option>
+              <option value="BTCUSD">BTCUSD</option>
             </select>
           </div>
           <div>
@@ -859,6 +881,11 @@ const Trading: React.FC = () => {
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
                   </select>
+                  {strategies.find((s) => s.id === botForm.strategy_id)?.description && (
+                    <p className="text-text-tertiary text-xs mt-1">
+                      {strategies.find((s) => s.id === botForm.strategy_id)?.description}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Symbol</label>
@@ -870,6 +897,7 @@ const Trading: React.FC = () => {
                     <option value="EURUSD">EURUSD</option>
                     <option value="USDJPY">USDJPY</option>
                     <option value="XAUUSD">XAUUSD</option>
+                    <option value="BTCUSD">BTCUSD</option>
                     <option value="GBPUSD">GBPUSD</option>
                   </select>
                 </div>
@@ -880,10 +908,15 @@ const Trading: React.FC = () => {
                     onChange={(e) => setBotForm({ ...botForm, timeframe: e.target.value })}
                     className="input"
                   >
+                    <option value="5m">5 Minutes</option>
+                    <option value="15m">15 Minutes</option>
                     <option value="1h">1 Hour</option>
                     <option value="4h">4 Hours</option>
                     <option value="1d">Daily</option>
                   </select>
+                  {['5m', '15m', '1h'].includes(botForm.timeframe) && botForm.strategy_id >= 5 && (
+                    <p className="text-text-tertiary text-xs mt-1">Only trades in the direction of the H4 trend.</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Lot Size</label>
@@ -896,23 +929,68 @@ const Trading: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Stop Loss (pips)</label>
-                  <input
-                    type="number"
-                    value={botForm.stop_loss_pips}
-                    onChange={(e) => setBotForm({ ...botForm, stop_loss_pips: parseInt(e.target.value) })}
+                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Stops</label>
+                  <select
+                    value={botForm.stop_mode}
+                    onChange={(e) => setBotForm({ ...botForm, stop_mode: e.target.value as 'PIPS' | 'ATR' })}
                     className="input"
-                  />
+                  >
+                    <option value="PIPS">Fixed pips</option>
+                    <option value="ATR">ATR based (adapts to volatility)</option>
+                  </select>
                 </div>
-                <div>
-                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Take Profit (pips)</label>
-                  <input
-                    type="number"
-                    value={botForm.take_profit_pips}
-                    onChange={(e) => setBotForm({ ...botForm, take_profit_pips: parseInt(e.target.value) })}
-                    className="input"
-                  />
-                </div>
+                {botForm.stop_mode === 'ATR' ? (
+                  <>
+                    <div>
+                      <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Stop Loss (× ATR14)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.5"
+                        max="10"
+                        value={botForm.atr_mult}
+                        onChange={(e) => setBotForm({ ...botForm, atr_mult: parseFloat(e.target.value) })}
+                        className="input"
+                      />
+                      {botForm.strategy_id === 7 && (
+                        <p className="text-text-tertiary text-xs mt-1">SMC Sweep uses its own stop beyond the sweep.</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Take Profit (R multiple)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="10"
+                        value={botForm.risk_reward}
+                        onChange={(e) => setBotForm({ ...botForm, risk_reward: parseFloat(e.target.value) })}
+                        className="input"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Stop Loss (pips)</label>
+                      <input
+                        type="number"
+                        value={botForm.stop_loss_pips}
+                        onChange={(e) => setBotForm({ ...botForm, stop_loss_pips: parseInt(e.target.value) })}
+                        className="input"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Take Profit (pips)</label>
+                      <input
+                        type="number"
+                        value={botForm.take_profit_pips}
+                        onChange={(e) => setBotForm({ ...botForm, take_profit_pips: parseInt(e.target.value) })}
+                        className="input"
+                      />
+                    </div>
+                  </>
+                )}
                 <div>
                   <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Min Confidence</label>
                   <input
@@ -934,6 +1012,17 @@ const Trading: React.FC = () => {
                   >
                     <option value="PAPER">Paper (simulated)</option>
                     <option value="MT5">MT5 demo account</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-text-tertiary text-xs mb-1.5 uppercase tracking-wider">Spread filter</label>
+                  <select
+                    value={botForm.max_spread_atr ?? ''}
+                    onChange={(e) => setBotForm({ ...botForm, max_spread_atr: e.target.value ? parseFloat(e.target.value) : null })}
+                    className="input"
+                  >
+                    <option value="0.1">Skip if spread &gt; 10% of ATR</option>
+                    <option value="">Off</option>
                   </select>
                 </div>
                 <div>

@@ -16,6 +16,8 @@ interface BacktestResult {
   win_rate: number;
   profit_factor: number | null;  // null when there were no losing trades
   max_drawdown: number;
+  total_r?: number;
+  avg_r?: number;
   total_profit: number;
   total_loss: number;
   trades: any[];
@@ -23,7 +25,16 @@ interface BacktestResult {
   data_start?: string;
   data_end?: string;
   bars_tested?: number;
-  assumptions?: { lot_size: number; stop_loss_pips: number; take_profit_pips: number; spread_pips: number; fill: string };
+  assumptions?: {
+    lot_size: number;
+    stop_mode?: 'PIPS' | 'ATR';
+    stop_loss_pips: number;
+    take_profit_pips: number;
+    atr_mult?: number;
+    risk_reward?: number;
+    spread_pips: number;
+    fill: string;
+  };
 }
 
 interface Strategy {
@@ -45,6 +56,9 @@ const Backtest: React.FC = () => {
   });
   const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [initialBalance, setInitialBalance] = useState(10000);
+  const [stopMode, setStopMode] = useState<'PIPS' | 'ATR'>('ATR');
+  const [atrMult, setAtrMult] = useState(2.5);
+  const [riskReward, setRiskReward] = useState(2.0);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [error, setError] = useState('');
@@ -74,7 +88,10 @@ const Backtest: React.FC = () => {
         timeframe,
         start_date: startDate,
         end_date: endDate,
-        initial_balance: initialBalance
+        initial_balance: initialBalance,
+        stop_mode: stopMode,
+        atr_mult: atrMult,
+        risk_reward: riskReward
       });
       console.log('Backtest Response:', response.data);
       setResult(response.data);
@@ -145,6 +162,7 @@ const Backtest: React.FC = () => {
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
               <option value="XAUUSD">XAUUSD</option>
+              <option value="BTCUSD">BTCUSD</option>
             </select>
           </div>
           <div>
@@ -154,11 +172,52 @@ const Backtest: React.FC = () => {
               onChange={(e) => setTimeframe(e.target.value)}
               className="w-full bg-trade-bg border border-trade-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
             >
+              <option value="5m">5 Minutes</option>
+              <option value="15m">15 Minutes</option>
               <option value="1h">1 Hour</option>
               <option value="4h">4 Hours</option>
               <option value="1d">Daily</option>
             </select>
           </div>
+          <div>
+            <label className="block text-gray-400 text-sm mb-1">Stops</label>
+            <select
+              value={stopMode}
+              onChange={(e) => setStopMode(e.target.value as 'PIPS' | 'ATR')}
+              className="w-full bg-trade-bg border border-trade-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+            >
+              <option value="ATR">ATR based</option>
+              <option value="PIPS">Fixed pips (50 / 100)</option>
+            </select>
+          </div>
+          {stopMode === 'ATR' && (
+            <>
+              <div>
+                <label className="block text-gray-400 text-sm mb-1">Stop Loss (× ATR14)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.5"
+                  max="10"
+                  value={atrMult}
+                  onChange={(e) => setAtrMult(Number(e.target.value))}
+                  className="w-full bg-trade-bg border border-trade-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 text-sm mb-1">Take Profit (R multiple)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  max="10"
+                  value={riskReward}
+                  onChange={(e) => setRiskReward(Number(e.target.value))}
+                  className="w-full bg-trade-bg border border-trade-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </>
+          )}
           <div>
             <label className="block text-gray-400 text-sm mb-1">Start Date</label>
             <input
@@ -206,7 +265,7 @@ const Backtest: React.FC = () => {
       {/* Results */}
       {result && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
               <p className="text-gray-400 text-sm">Final Balance</p>
               <p className={`text-2xl font-bold ${result.total_return >= 0 ? 'text-green-500' : 'text-red-500'}`}>
@@ -227,6 +286,19 @@ const Backtest: React.FC = () => {
               <p className="text-gray-500 text-xs">{result.total_trades} trades</p>
             </div>
             <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
+              <p className="text-gray-400 text-sm">Total R</p>
+              <p className={`text-2xl font-bold ${(result.total_r ?? 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                {result.total_r !== undefined ? `${result.total_r > 0 ? '+' : ''}${result.total_r.toFixed(1)}R` : '—'}
+              </p>
+              <p className="text-gray-500 text-xs">
+                {result.avg_r !== undefined ? `${result.avg_r.toFixed(2)}R per trade` : ''}
+              </p>
+            </div>
+            <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
+              <p className="text-gray-400 text-sm">Max Drawdown</p>
+              <p className="text-2xl font-bold text-white">{result.max_drawdown.toFixed(1)}%</p>
+            </div>
+            <div className="bg-trade-card rounded-xl p-4 border border-trade-border">
               <p className="text-gray-400 text-sm">Profit Factor</p>
               <p className="text-2xl font-bold text-white">
                 {result.profit_factor === null ? '—' : result.profit_factor.toFixed(2)}
@@ -238,8 +310,11 @@ const Backtest: React.FC = () => {
             <p className="text-gray-500 text-xs">
               Tested {result.bars_tested} candles from {new Date(result.data_start).toLocaleDateString()} to{' '}
               {result.data_end ? new Date(result.data_end).toLocaleDateString() : ''}.{' '}
-              Lot {result.assumptions.lot_size}, SL {result.assumptions.stop_loss_pips} pips,
-              TP {result.assumptions.take_profit_pips} pips, spread {result.assumptions.spread_pips} pips.
+              Lot {result.assumptions.lot_size},{' '}
+              {result.assumptions.stop_mode === 'ATR'
+                ? `SL ${result.assumptions.atr_mult}×ATR14 (SMC: structure stop), TP ${result.assumptions.risk_reward}R`
+                : `SL ${result.assumptions.stop_loss_pips} pips, TP ${result.assumptions.take_profit_pips} pips`},
+              spread {Number(result.assumptions.spread_pips).toFixed(1)} pips.
               Fills: {result.assumptions.fill}. Past results don't predict future ones.
             </p>
           )}
@@ -251,7 +326,10 @@ const Backtest: React.FC = () => {
               <div className="h-64 relative">
                 <div className="absolute bottom-0 left-0 right-0 h-48 flex items-end gap-0.5">
                   {(() => {
-                    const points = result.equity_curve || [];
+                    const all = result.equity_curve || [];
+                    // thin long curves (5m tests have thousands of candles) to ~300 bars
+                    const step = Math.max(1, Math.ceil(all.length / 300));
+                    const points = all.filter((_: any, i: number) => i % step === 0 || i === all.length - 1);
                     const maxBalance = Math.max(...points.map((p: any) => p.balance));
                     const minBalance = Math.min(...points.map((p: any) => p.balance));
                     const range = maxBalance - minBalance || 1;
@@ -285,6 +363,7 @@ const Backtest: React.FC = () => {
                       <th className="text-left py-2">Action</th>
                       <th className="text-right py-2">Entry</th>
                       <th className="text-right py-2">Exit</th>
+                      <th className="text-right py-2">R</th>
                       <th className="text-right py-2">P&L</th>
                     </tr>
                   </thead>
@@ -301,6 +380,9 @@ const Backtest: React.FC = () => {
                         </td>
                         <td className="py-2 text-right text-gray-300">{trade.entry_price.toFixed(5)}</td>
                         <td className="py-2 text-right text-gray-300">{trade.exit_price.toFixed(5)}</td>
+                        <td className="py-2 text-right text-gray-300">
+                          {typeof trade.r_multiple === 'number' ? `${trade.r_multiple.toFixed(2)}R` : '—'}
+                        </td>
                         <td className={`py-2 text-right font-medium ${trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                           {formatCurrency(trade.pnl)}
                         </td>

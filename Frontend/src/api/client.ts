@@ -89,6 +89,10 @@ export const bots = {
     take_profit_pips: number;
     min_confidence: number;
     execution_mode?: 'PAPER' | 'MT5';
+    stop_mode?: 'PIPS' | 'ATR';
+    atr_mult?: number;
+    risk_reward?: number;
+    max_spread_atr?: number | null;
   }) => api.post('/api/v1/bots/create', data),
   
   // Start a bot
@@ -121,6 +125,12 @@ export const account = {
   get: () => api.get('/api/v1/account'),
   reset: (newBalance?: number) => 
     api.post(`/api/v1/account/reset${newBalance ? `?new_balance=${newBalance}` : ''}`),
+};
+
+export const mt5 = {
+  status: () => api.get('/api/v1/mt5/status'),
+  closeAll: () => api.post('/api/v1/mt5/close-all'),
+  symbols: (search: string = '') => api.get(`/api/v1/mt5/symbols?search=${encodeURIComponent(search)}`),
 };
 
 export const news = {
