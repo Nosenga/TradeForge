@@ -12,6 +12,7 @@ from orders import OrderManager
 from strategies import analyze_symbol
 from paper_account import PaperAccountManager
 from market_hours import MarketHours
+import news_guard
 
 
 BOT_CANDLES = 500   # closed candles per signal check (MT5 history is free)
@@ -434,6 +435,15 @@ class BotScheduler:
             self.log_bot_event(bot.bot_id, bot.user_id, "INFO", f"{action} skipped: {too_wide}",
                                symbol=bot.symbol)
             return
+
+        # No new entries around high-impact news (NEWS_GUARD=hold in .env; off by default)
+        news = news_guard.calendar.check(bot.symbol)
+        if news["blocked"]:
+            self.log_bot_event(bot.bot_id, bot.user_id, "INFO", f"{action} skipped: {news['reason']}",
+                               symbol=bot.symbol)
+            return
+        if news["reason"]:
+            print(f"⚠️  Bot {bot.bot_id}: {news['reason']}")
 
         if is_mt5:
             self._execute_mt5(bot, signal, action)
