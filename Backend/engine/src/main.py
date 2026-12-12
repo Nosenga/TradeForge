@@ -24,6 +24,9 @@ from mt_bridge import mt_bridge
 
 app = FastAPI(title="TradeForge Trading Engine", version="1.0.0")
 
+import hub_api  # Forge Hub (Telegram) routes, localhost + FORGE_HUB_KEY only
+app.include_router(hub_api.router)
+
 # CORS - Allow frontend to talk to backend
 app.add_middleware(
     CORSMiddleware,
