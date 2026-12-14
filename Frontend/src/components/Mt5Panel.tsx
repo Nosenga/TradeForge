@@ -8,6 +8,7 @@ interface Mt5Account {
   server: string;
   currency: string;
   trade_mode: string;
+  auto_login?: boolean;
   balance: number;
   equity: number;
   margin_free: number;
@@ -93,7 +94,8 @@ const Mt5Panel: React.FC = () => {
             <h2 className="text-lg font-bold text-text-primary">MT5 Demo Account</h2>
             <p className="text-text-tertiary text-xs font-mono">
               {status.connected && status.account
-                ? `${status.account.login} · ${status.account.server} · ${status.account.trade_mode}`
+                ? `${status.account.login} · ${status.account.server} · ${status.account.trade_mode}` +
+                  (status.account.auto_login ? ' · auto-login (.env)' : '')
                 : 'Not connected'}
             </p>
           </div>
