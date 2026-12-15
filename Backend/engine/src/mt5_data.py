@@ -4,7 +4,9 @@ MetaTrader5 package. Used when MARKET_DATA_PROVIDER=mt5 in .env.
 
 Returns the same shape as the Twelve Data fetcher so the rest of the app
 does not care where candles come from: a DataFrame with timestamp (naive UTC,
-candle OPEN time), open, high, low, close, volume, NEWEST FIRST.
+candle OPEN time), open, high, low, close, volume, NEWEST FIRST. When the broker
+reports a point size it adds `spread` (MT5's recorded spread, in price units),
+which backtests use; the database cache ignores it.
 
 Broker time: MT5 stamps candles in the broker's server time (HFM is GMT+2 in
 winter, GMT+3 in summer), not UTC. We convert to UTC using
@@ -78,7 +80,26 @@ def fetch_ohlcv(symbol: str, interval: str = "1h", outputsize: int = 100) -> pd.
     offset = server_offset_hours(mt5)
     df["timestamp"] = pd.to_datetime(df["time"], unit="s") - pd.Timedelta(hours=offset)
     df["volume"] = df["tick_volume"].astype(float) if "tick_volume" in df.columns else 0.0
-    df = df[["timestamp", "open", "high", "low", "close", "volume"]].astype(
-        {"open": float, "high": float, "low": float, "close": float})
+    cols = ["timestamp", "open", "high", "low", "close", "volume"]
+    point = float(getattr(info, "point", 0) or 0)
+    if "spread" in df.columns and point > 0:
+        # MT5 records each candle's spread in points; keep it in PRICE units so
+        # backtests can charge the real spread instead of a flat guess.
+        df["spread"] = df["spread"].astype(float) * point
+        cols.append("spread")
+    df = df[cols].astype({"open": float, "high": float, "low": float, "close": float})
     # MT5 gives oldest first; the app expects newest first (like Twelve Data)
     return df.iloc[::-1].reset_index(drop=True)
+
+
+def live_quote(symbol: str) -> Optional[dict]:
+    """Current bid/ask from MT5, or None if MT5 can't be read or the tick is empty."""
+    try:
+        mt5 = mt5_executor.ensure_connected()
+        tick = mt5.symbol_info_tick(mt5_executor.broker_symbol(symbol))
+    except Exception:
+        return None
+    if tick is None or not getattr(tick, "bid", 0) or not getattr(tick, "ask", 0):
+        return None
+    ts = pd.Timestamp(int(tick.time), unit="s") - pd.Timedelta(hours=server_offset_hours(mt5))
+    return {"bid": float(tick.bid), "ask": float(tick.ask), "timestamp": ts.isoformat()}

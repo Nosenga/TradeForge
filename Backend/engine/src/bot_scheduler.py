@@ -614,12 +614,12 @@ class BotScheduler:
         
         for position in positions:
             try:
-                # Get current price
-                data = get_or_fetch_market_data(position['symbol'], "1h", 1)
-                if not data:
+                # Live MT5 price when available (a BUY exits at bid, a SELL at ask),
+                # otherwise the last closed 1h candle
+                from market_data import current_price as price_now
+                current_price, _, _ = price_now(position['symbol'], position.get('action'))
+                if current_price is None:
                     continue
-                
-                current_price = float(data[0]['close'])
                 
                 # ✅ Update P&L in DB
                 OrderManager.update_position(position['position_id'], current_price)

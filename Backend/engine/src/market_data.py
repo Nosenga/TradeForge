@@ -118,6 +118,36 @@ def fetch_ohlcv(symbol, interval="1h", outputsize=100):
     return fetch_twelvedata(symbol, interval, outputsize)
 
 
+def live_quote(symbol):
+    """Live bid/ask from MT5 when MARKET_DATA_PROVIDER=mt5, else None."""
+    if data_provider() != "mt5":
+        return None
+    try:
+        import mt5_data
+        return mt5_data.live_quote(symbol)
+    except Exception as e:
+        print(f"⚠️  No live MT5 quote for {symbol}: {e}")
+        return None
+
+
+def current_price(symbol, closing_side=None):
+    """Best available price now: (price, timestamp, source).
+
+    With MT5 this is the live tick: closing a BUY sells at the bid, closing a
+    SELL buys back at the ask, no side = bid (what MT5 charts show). Without
+    MT5 (or when it can't be read) it falls back to the last closed 1h candle,
+    which can be up to an hour old. Returns (None, None, None) if neither works.
+    """
+    q = live_quote(symbol)
+    if q:
+        price = q["ask"] if (closing_side or "").upper() == "SELL" else q["bid"]
+        return price, q["timestamp"], "mt5_tick"
+    data = get_or_fetch_market_data(symbol, "1h", 1)
+    if data:
+        return float(data[0]["close"]), data[0]["timestamp"], "last_1h_close"
+    return None, None, None
+
+
 def fetch_twelvedata(symbol, interval="1h", outputsize=100):
     """Fetch OHLCV data from Twelve Data API."""
     if not twelve_data_limiter.try_acquire():
