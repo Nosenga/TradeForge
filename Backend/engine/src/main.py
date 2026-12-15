@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Query, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import asyncio
 import os
 from datetime import datetime
 from typing import Literal, Optional
@@ -52,6 +53,12 @@ async def startup_event():
     bot_scheduler.start_scheduler()
     print("🤖 Bot scheduler ready.")
 
+    # Reprice open paper positions (manual ones too), check SL/TP, keep equity right
+    import paper_monitor
+    app.state.paper_monitor_running = True
+    asyncio.create_task(paper_monitor.run_forever(lambda: not app.state.paper_monitor_running))
+    print(f"📈 Paper position monitor every {paper_monitor.INTERVAL:.0f}s.")
+
     # The old WebSocket MT bridge (mt_bridge.py) is no longer started: live
     # orders now go through mt5_executor (official MetaTrader5 package).
 
@@ -59,6 +66,7 @@ async def startup_event():
 async def shutdown_event():
     """Stop the bot scheduler and MT bridge on app shutdown."""
     bot_scheduler.running = False
+    app.state.paper_monitor_running = False
     print("🤖 Bot scheduler stopped.")
     await mt_bridge.stop()
 
@@ -625,6 +633,8 @@ async def get_positions(
 ):
     """Get user's open positions."""
     try:
+        import paper_monitor
+        paper_monitor.refresh_user(current_user['id'])   # live prices, SL/TP, equity
         positions = OrderManager.get_positions(current_user['id'])
         return {"positions": positions}
         
@@ -1098,6 +1108,9 @@ async def get_account(
 ):
     """Get the user's paper trading account."""
     try:
+        import paper_monitor
+        PaperAccountManager.get_or_create(current_user['id'])
+        paper_monitor.refresh_equity(current_user['id'])   # equity = balance + open P&L
         account = PaperAccountManager.get_or_create(current_user['id'])
         return account
     except Exception as e:
