@@ -172,3 +172,33 @@ def test_mt5_live_quote_and_spread_column(monkeypatch):
     finally:
         for name in ["mt5_data", "mt5_executor"]:
             sys.modules.pop(name, None)
+
+
+# --- Chart page: TradeForge's own MT5 deals ----------------------------------
+
+def test_trade_history_keeps_only_tradeforge_deals_on_the_symbol(monkeypatch):
+    from datetime import datetime, timezone
+    for name in ["mt5_data", "mt5_executor"]:
+        sys.modules.pop(name, None)
+    import mt5_executor
+    monkeypatch.setenv("MT5_SERVER_UTC_OFFSET_HOURS", "2")
+    m = types.ModuleType("MetaTrader5")
+    m.DEAL_TYPE_BUY, m.DEAL_TYPE_SELL, m.DEAL_ENTRY_IN = 0, 1, 0
+    t0 = 1_800_000_000 + 2 * 3600          # server time = UTC + 2h
+    deals = [
+        NS(time=t0, type=0, entry=0, price=2650.0, volume=0.01, profit=0.0, magic=mt5_executor.MAGIC, symbol="XAUUSD", position_id=9),
+        NS(time=t0 + 3600, type=1, entry=1, price=2660.0, volume=0.01, profit=10.0, magic=mt5_executor.MAGIC, symbol="XAUUSD", position_id=9),
+        NS(time=t0, type=0, entry=0, price=1.1, volume=0.1, profit=0.0, magic=1, symbol="XAUUSD", position_id=8),          # manual trade
+        NS(time=t0, type=0, entry=0, price=1.1, volume=0.1, profit=0.0, magic=mt5_executor.MAGIC, symbol="EURUSD", position_id=7),
+        NS(time=t0, type=2, entry=0, price=0, volume=0, profit=100.0, magic=0, symbol="", position_id=0),                  # balance
+    ]
+    m.history_deals_get = lambda a, b: deals
+    monkeypatch.setattr(mt5_executor, "_mt5", m)
+    monkeypatch.setattr(mt5_executor, "_load", lambda: m)
+    try:
+        out = mt5_executor.trade_history("XAUUSD", 30, now=datetime(2027, 1, 15, tzinfo=timezone.utc))
+        assert [(d["entry"], d["side"], d["profit"]) for d in out] == [("in", "BUY", None), ("out", "SELL", 10.0)]
+        assert out[0]["time"] == pd.Timestamp(1_800_000_000, unit="s").isoformat()   # UTC
+    finally:
+        for name in ["mt5_data", "mt5_executor"]:
+            sys.modules.pop(name, None)

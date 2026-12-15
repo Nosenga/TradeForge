@@ -21,7 +21,7 @@ Safety:
 
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import risk_guard
@@ -191,6 +191,38 @@ def positions(only_tradeforge: bool = False) -> list:
             "take_profit": float(p.tp) or None,
             "profit": float(p.profit),
             "magic": p.magic,
+        })
+    return out
+
+
+def trade_history(symbol: str, days: int = 90, now: Optional[datetime] = None) -> list:
+    """TradeForge's own MT5 deals (MAGIC) on one symbol over the last `days`, for chart markers.
+
+    Times are converted from broker server time to UTC like the candles.
+    Each deal is an entry ("in") or an exit ("out"); exits carry the profit.
+    """
+    import mt5_data  # local import: mt5_data imports this module
+    mt5 = _load()
+    now = now or datetime.now(timezone.utc)
+    offset_h = mt5_data.server_offset_hours(mt5)
+    # history_deals_get reads in server time, so widen the window by the offset
+    start = now - timedelta(days=days)
+    deals = mt5.history_deals_get(start - timedelta(hours=24), now + timedelta(hours=24)) or ()
+    sym = broker_symbol(symbol)
+    entry_in = getattr(mt5, "DEAL_ENTRY_IN", 0)
+    out = []
+    for d in deals:
+        if d.magic != MAGIC or d.symbol != sym or d.type not in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL):
+            continue
+        ts = datetime.fromtimestamp(int(d.time), tz=timezone.utc) - timedelta(hours=offset_h)
+        out.append({
+            "time": ts.replace(tzinfo=None).isoformat(),
+            "side": "BUY" if d.type == mt5.DEAL_TYPE_BUY else "SELL",
+            "entry": "in" if d.entry == entry_in else "out",
+            "price": float(d.price),
+            "lots": float(d.volume),
+            "profit": float(d.profit) if d.entry != entry_in else None,
+            "position_id": getattr(d, "position_id", None),
         })
     return out
 

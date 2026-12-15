@@ -1036,6 +1036,46 @@ async def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5
         raise HTTPException(503, str(e))
 
 
+@app.get("/api/v1/chart/trades/{symbol}")
+async def chart_trades(symbol: str, days: int = Query(90, ge=1, le=730),
+                       current_user: dict = Depends(get_current_user_from_token)):
+    """Everything the Chart page marks on the candles for one symbol.
+
+    mt5_open / mt5_deals: TradeForge's own MT5 positions and deals (MT5 owner only;
+    empty with a note when MT5 can't be read). paper_open / paper_orders: your
+    paper trades. Prices and times are as recorded (times in UTC).
+    """
+    from orders import OrderManager
+    symbol = symbol.upper()
+    out = {"symbol": symbol, "mt5_open": [], "mt5_deals": [], "paper_open": [], "paper_orders": [],
+           "mt5_note": None}
+    owner = os.getenv("MT5_OWNER_USERNAME", "").strip()
+    if owner and current_user.get("username") == owner:
+        try:
+            mt5_executor.connect()
+            sym = mt5_executor.broker_symbol(symbol)
+            out["mt5_open"] = [p for p in mt5_executor.positions(only_tradeforge=True) if p["symbol"] == sym]
+            out["mt5_deals"] = mt5_executor.trade_history(symbol, days)
+        except Exception as e:  # MT5 closed, not installed, etc.
+            out["mt5_note"] = str(e)
+    else:
+        out["mt5_note"] = "MT5 trades are shown to the MT5 owner account only"
+    try:
+        out["paper_open"] = [p for p in OrderManager.get_positions(current_user['id'])
+                             if p["symbol"] == symbol]
+        cutoff = datetime.utcnow() - timedelta(days=days)
+        out["paper_orders"] = [
+            {"time": o["filled_at"] or o["created_at"], "side": o["action"],
+             "price": o["filled_price"] or o["entry_price"], "status": o["status"]}
+            for o in OrderManager.get_orders(current_user['id'])
+            if o["symbol"] == symbol and (o["filled_at"] or o["created_at"])
+            and (o["filled_at"] or o["created_at"]) >= cutoff
+        ]
+    except Exception as e:
+        print(f"⚠️  chart trades (paper) for {symbol}: {e}")
+    return out
+
+
 @app.post("/api/v1/mt5/close-all")
 async def mt5_close_all(current_user: dict = Depends(require_mt5_owner)):
     """Emergency stop: close every open TradeForge position in MT5 (manual trades untouched)."""

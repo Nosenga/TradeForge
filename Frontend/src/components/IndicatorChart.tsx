@@ -1,455 +1,339 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { 
-  createChart, 
-  ColorType, 
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createChart,
+  createSeriesMarkers,
+  ColorType,
   CandlestickSeries,
   LineSeries,
   HistogramSeries,
+  LineStyle,
   type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type Time,
-  type UTCTimestamp
+  type UTCTimestamp,
 } from 'lightweight-charts';
-import { marketData } from '../api/client';
-import { indicators } from '../api/indicators';
+import api, { marketData } from '../api/client';
+import { bollinger, ema, macd, rsi, type Num } from '../lib/ta';
 
-interface IndicatorChartProps {
-  symbol?: string;
-  timeframe?: string;
-  showRSI?: boolean;
-  showMACD?: boolean;
-  showBollinger?: boolean;
-  onShowRSIChange?: (show: boolean) => void;
-  onShowMACDChange?: (show: boolean) => void;
-  onShowBollingerChange?: (show: boolean) => void;
+export interface ChartToggles {
+  ema: boolean;
+  bollinger: boolean;
+  rsi: boolean;
+  macd: boolean;
+  trades: boolean;
 }
 
-interface ChartDataItem {
-  time: Time;
+interface Props {
+  symbol: string;
+  timeframe: string;
+  show: ChartToggles;
+  onUpdated?: (info: { at: Date; livePrice: number | null; note: string | null }) => void;
+}
+
+interface Candle {
+  time: UTCTimestamp;
   open: number;
   high: number;
   low: number;
   close: number;
 }
 
-const IndicatorChart: React.FC<IndicatorChartProps> = ({ 
-  symbol: initialSymbol = 'EURUSD', 
-  timeframe: initialTimeframe = '1h',
-  showRSI = true,
-  showMACD = true,
-  showBollinger = true,
-  onShowRSIChange,
-  onShowMACDChange,
-  onShowBollingerChange,
-}) => {
-  const chartContainerRef = useRef<HTMLDivElement>(null);
-  const rsiContainerRef = useRef<HTMLDivElement>(null);
-  const macdContainerRef = useRef<HTMLDivElement>(null);
-  
-  const chartRef = useRef<IChartApi | null>(null);
-  const rsiChartRef = useRef<IChartApi | null>(null);
-  const macdChartRef = useRef<IChartApi | null>(null);
-  
-  const [symbol] = useState(initialSymbol);
-  const [timeframe] = useState(initialTimeframe);
+interface Mt5Deal {
+  time: string;
+  side: 'BUY' | 'SELL';
+  entry: 'in' | 'out';
+  price: number;
+  lots: number;
+  profit: number | null;
+}
+
+interface OpenPosition {
+  action: 'BUY' | 'SELL';
+  entry_price: number;
+  stop_loss: number | null;
+  take_profit: number | null;
+  lots?: number;
+}
+
+interface PaperOrder {
+  time: string;
+  side: 'BUY' | 'SELL';
+  price: number | null;
+  status: string;
+}
+
+interface ChartTrades {
+  mt5_open: OpenPosition[];
+  mt5_deals: Mt5Deal[];
+  paper_open: OpenPosition[];
+  paper_orders: PaperOrder[];
+  mt5_note: string | null;
+}
+
+const CANDLES = 500;
+const REFRESH_MS = 60_000;
+const GREEN = '#00e676';
+const RED = '#ff3d57';
+
+// The API sends naive UTC timestamps ("2026-12-15T16:00:00"); read them as UTC,
+// then shift by the browser's offset so the time axis shows your local time.
+const utcMs = (ts: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(ts) ? ts : `${ts}Z`).getTime();
+const toChartTime = (ms: number) =>
+  Math.floor((ms - new Date(ms).getTimezoneOffset() * 60_000) / 1000) as UTCTimestamp;
+
+const line = (times: UTCTimestamp[], values: Num[]) =>
+  values.flatMap((v, i) => (v === null || Number.isNaN(v) ? [] : [{ time: times[i] as Time, value: v }]));
+
+// Candle that contains time t (markers must sit on an existing candle).
+const candleAt = (times: UTCTimestamp[], t: number): UTCTimestamp | null => {
+  if (!times.length || t < times[0]) return null;
+  let lo = 0;
+  let hi = times.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (times[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return times[lo];
+};
+
+const chartOptions = {
+  autoSize: true,
+  layout: { background: { type: ColorType.Solid, color: '#0a0e17' }, textColor: '#e5e7eb' },
+  grid: { vertLines: { color: '#1f2937' }, horzLines: { color: '#1f2937' } },
+  timeScale: { timeVisible: true, secondsVisible: false },
+};
+
+const IndicatorChart: React.FC<Props> = ({ symbol, timeframe, show, onUpdated }) => {
+  const mainRef = useRef<HTMLDivElement>(null);
+  const rsiRef = useRef<HTMLDivElement>(null);
+  const macdRef = useRef<HTMLDivElement>(null);
+
+  const charts = useRef<IChartApi[]>([]);
+  const series = useRef<Record<string, ISeriesApi<any>>>({});
+  const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const priceLines = useRef<IPriceLine[]>([]);
+  const lastTrades = useRef<ChartTrades | null>(null);
+  const lastTimes = useRef<UTCTimestamp[]>([]);
+  const showRef = useRef(show);
+  showRef.current = show;
+  const onUpdatedRef = useRef(onUpdated);
+  onUpdatedRef.current = onUpdated;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const drawTrades = useCallback(() => {
+    const candles = series.current.candles;
+    if (!candles) return;
+    priceLines.current.forEach((pl) => candles.removePriceLine(pl));
+    priceLines.current = [];
+    const trades = lastTrades.current;
+    const times = lastTimes.current;
+    if (!showRef.current.trades || !trades || !times.length) {
+      markers.current?.setMarkers([]);
+      return;
+    }
 
-  // Main effect for fetching and rendering
-  useEffect(() => {
-    let cancelled = false;
-    let handleResize: (() => void) | null = null;
+    const list: SeriesMarker<Time>[] = [];
+    for (const d of trades.mt5_deals) {
+      const t = candleAt(times, toChartTime(utcMs(d.time)));
+      if (t === null) continue;
+      if (d.entry === 'in') {
+        list.push({
+          time: t,
+          position: d.side === 'BUY' ? 'belowBar' : 'aboveBar',
+          shape: d.side === 'BUY' ? 'arrowUp' : 'arrowDown',
+          color: d.side === 'BUY' ? GREEN : RED,
+          text: `MT5 ${d.side} ${d.lots}`,
+        });
+      } else {
+        const p = d.profit ?? 0;
+        list.push({
+          time: t,
+          position: 'aboveBar',
+          shape: 'circle',
+          color: p >= 0 ? GREEN : RED,
+          text: `exit ${p >= 0 ? '+' : ''}${p.toFixed(2)}`,
+        });
+      }
+    }
+    for (const o of trades.paper_orders) {
+      const t = candleAt(times, toChartTime(utcMs(o.time)));
+      if (t === null) continue;
+      list.push({
+        time: t,
+        position: o.side === 'BUY' ? 'belowBar' : 'aboveBar',
+        shape: o.side === 'BUY' ? 'arrowUp' : 'arrowDown',
+        color: '#60a5fa',
+        text: `paper ${o.side}`,
+      });
+    }
+    list.sort((a, b) => (a.time as number) - (b.time as number));
+    markers.current?.setMarkers(list);
 
-    console.log('🔄 Chart effect triggered:', { symbol, timeframe, showRSI, showMACD, showBollinger });
-
-    const cleanupCharts = () => {
-      if (handleResize) {
-        window.removeEventListener('resize', handleResize);
-        handleResize = null;
-      }
-      if (chartRef.current) {
-        chartRef.current.remove();
-        chartRef.current = null;
-      }
-      if (rsiChartRef.current) {
-        rsiChartRef.current.remove();
-        rsiChartRef.current = null;
-      }
-      if (macdChartRef.current) {
-        macdChartRef.current.remove();
-        macdChartRef.current = null;
-      }
+    const addLines = (p: OpenPosition, who: string) => {
+      const add = (price: number | null, color: string, title: string, style = LineStyle.Dashed) => {
+        if (price) priceLines.current.push(candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
+      };
+      add(p.entry_price, '#9ca3af', `${who} ${p.action} entry`, LineStyle.Solid);
+      add(p.stop_loss, RED, `${who} SL`);
+      add(p.take_profit, GREEN, `${who} TP`);
     };
+    trades.mt5_open.forEach((p) => addLines(p, 'MT5'));
+    trades.paper_open.forEach((p) => addLines(p, 'Paper'));
+  }, []);
 
-    // Clean up previous charts before creating new ones
-    cleanupCharts();
-
-    const fetchAndRender = async () => {
-      setLoading(true);
-      setError('');
-      
+  const load = useCallback(
+    async (first: boolean) => {
+      if (first) {
+        setLoading(true);
+        setError('');
+      }
       try {
-        // Fetch market data
-        const limit = timeframe === '1d'? 90: 100;
-        const marketResponse = await marketData.getOHLCV(symbol, timeframe, limit);
-        if (cancelled) return;
-        console.log('📊 Market response:', marketResponse);
-        
-        const rawData = Array.isArray(marketResponse.data) 
-          ? marketResponse.data 
-          : marketResponse.data?.data || [];
-        
-        console.log('📊 Raw data length:', rawData.length);
-        
-        if (!rawData || rawData.length === 0) {
-          setError(`No data available for ${symbol} (${timeframe})`);
-          setLoading(false);
+        const [candleRes, tradesRes, latestRes] = await Promise.all([
+          marketData.getOHLCV(symbol, timeframe, CANDLES),
+          api.get(`/api/v1/chart/trades/${symbol}`).catch(() => null),
+          marketData.getLatest(symbol).catch(() => null),
+        ]);
+        const raw: any[] = Array.isArray(candleRes.data) ? candleRes.data : candleRes.data?.data || [];
+        if (!raw.length) {
+          if (first) setError(`No data available for ${symbol} (${timeframe}). Is MT5 open?`);
           return;
         }
-        
-        const chartData: ChartDataItem[] = rawData.map((item: any) => ({
-          time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-          open: Number(item.open),
-          high: Number(item.high),
-          low: Number(item.low),
-          close: Number(item.close),
-        })).sort((a: ChartDataItem, b: ChartDataItem) => (a.time as number) - (b.time as number));
-        
-        // Fetch indicators
-        let rsiData: any[] = [];
-        let macdData: any[] = [];
-        let bollingerData: any[] = [];
-        
-        if (showRSI) {
-          const rsiResponse = await indicators.getRSI(symbol, timeframe, 14, 100);
-          if (cancelled) return;
-          rsiData = Array.isArray(rsiResponse.data) ? rsiResponse.data : rsiResponse.data?.data || [];
-          console.log('📊 RSI data length:', rsiData.length);
-        }
-        
-        if (showMACD) {
-          const macdResponse = await indicators.getMACD(symbol, timeframe, 12, 26, 9, 100);
-          if (cancelled) return;
-          macdData = Array.isArray(macdResponse.data) ? macdResponse.data : macdResponse.data?.data || [];
-          console.log('📊 MACD data length:', macdData.length);
-        }
-        
-        if (showBollinger) {
-          const bollingerResponse = await indicators.getBollinger(symbol, timeframe, 20, 2, 100);
-          if (cancelled) return;
-          bollingerData = Array.isArray(bollingerResponse.data) ? bollingerResponse.data : bollingerResponse.data?.data || [];
-          console.log('📊 Bollinger data length:', bollingerData.length);
-        }
-        
-        // Render Main Chart
-        if (chartContainerRef.current && chartData.length > 0) {
-          const chart = createChart(chartContainerRef.current, {
-            width: chartContainerRef.current.clientWidth,
-            height: 400,
-            layout: {
-              background: { type: ColorType.Solid, color: '#0a0e17' },
-              textColor: '#e5e7eb',
-            },
-            grid: {
-              vertLines: { color: '#1f2937' },
-              horzLines: { color: '#1f2937' },
-            },
-            timeScale: {
-              timeVisible: true,
-              secondsVisible: false,
-            },
-          });
-          
-          chartRef.current = chart;
-          
-          // Candlestick series
-          const candlestickSeries = chart.addSeries(CandlestickSeries, {
-            upColor: '#00c853',
-            downColor: '#ff1744',
-            borderUpColor: '#00c853',
-            borderDownColor: '#ff1744',
-            wickUpColor: '#00c853',
-            wickDownColor: '#ff1744',
-          });
-          candlestickSeries.setData(chartData);
-          
-          // Bollinger Bands
-          if (showBollinger && bollingerData.length > 0) {
-            const upperData = bollingerData.map((item: any) => ({
-              time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-              value: item.upper,
-            })).filter((d: any) => d.value !== null);
-            
-            const middleData = bollingerData.map((item: any) => ({
-              time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-              value: item.middle,
-            })).filter((d: any) => d.value !== null);
-            
-            const lowerData = bollingerData.map((item: any) => ({
-              time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-              value: item.lower,
-            })).filter((d: any) => d.value !== null);
-            
-            if (upperData.length > 0) {
-              const upperSeries = chart.addSeries(LineSeries, {
-                color: '#ff6b6b',
-                lineWidth: 1,
-                title: 'BB Upper',
-              });
-              upperSeries.setData(upperData);
-            }
-            
-            if (middleData.length > 0) {
-              const middleSeries = chart.addSeries(LineSeries, {
-                color: '#ffd93d',
-                lineWidth: 1,
-                title: 'BB Middle',
-              });
-              middleSeries.setData(middleData);
-            }
-            
-            if (lowerData.length > 0) {
-              const lowerSeries = chart.addSeries(LineSeries, {
-                color: '#ff6b6b',
-                lineWidth: 1,
-                title: 'BB Lower',
-              });
-              lowerSeries.setData(lowerData);
-            }
-          }
-          
-          // SMA 20
-          const sma20Data = chartData.map((item, index) => {
-            if (index < 20) return { time: item.time, value: null };
-            const prices = chartData.slice(index - 20, index).map(d => d.close);
-            const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
-            return { time: item.time, value: avg };
-          }).filter(d => d.value !== null);
-          
-          if (sma20Data.length > 0) {
-            const sma20Series = chart.addSeries(LineSeries, {
-              color: '#fbbf24',
-              lineWidth: 2,
-              title: 'SMA 20',
-            });
-            sma20Series.setData(sma20Data);
-          }
-          
-          // Handle resize
-          handleResize = () => {
-            if (chartContainerRef.current) {
-              chart.applyOptions({
-                width: chartContainerRef.current.clientWidth,
-              });
-            }
-          };
-          window.addEventListener('resize', handleResize);
-        }
-        
-        // Render RSI
-        if (showRSI && rsiContainerRef.current && rsiData.length > 0) {
-          const rsiChart = createChart(rsiContainerRef.current, {
-            width: rsiContainerRef.current.clientWidth,
-            height: 150,
-            layout: {
-              background: { type: ColorType.Solid, color: '#0a0e17' },
-              textColor: '#e5e7eb',
-            },
-            grid: {
-              vertLines: { color: '#1f2937' },
-              horzLines: { color: '#1f2937' },
-            },
-            timeScale: {
-              timeVisible: true,
-              secondsVisible: false,
-            },
-          });
-          
-          rsiChartRef.current = rsiChart;
-          
-          const rsiSeries = rsiChart.addSeries(LineSeries, {
-            color: '#a855f7',
-            lineWidth: 2,
-            title: 'RSI 14',
-          });
-          
-          const rsiFormatted = rsiData.map((item: any) => ({
-            time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-            value: item.value,
-          })).filter((d: any) => d.value !== null);
-          
-          rsiSeries.setData(rsiFormatted);
-          
-          // Overbought/oversold lines
-          const overboughtData = rsiFormatted.map((d: any) => ({ time: d.time, value: 70 }));
-          const oversoldData = rsiFormatted.map((d: any) => ({ time: d.time, value: 30 }));
-          
-          const overboughtSeries = rsiChart.addSeries(LineSeries, {
-            color: '#ff1744',
-            lineWidth: 1,
-            lineStyle: 2,
-            title: 'Overbought',
-          });
-          overboughtSeries.setData(overboughtData);
-          
-          const oversoldSeries = rsiChart.addSeries(LineSeries, {
-            color: '#00c853',
-            lineWidth: 1,
-            lineStyle: 2,
-            title: 'Oversold',
-          });
-          oversoldSeries.setData(oversoldData);
-        }
-        
-        // Render MACD
-        if (showMACD && macdContainerRef.current && macdData.length > 0) {
-          const macdChart = createChart(macdContainerRef.current, {
-            width: macdContainerRef.current.clientWidth,
-            height: 150,
-            layout: {
-              background: { type: ColorType.Solid, color: '#0a0e17' },
-              textColor: '#e5e7eb',
-            },
-            grid: {
-              vertLines: { color: '#1f2937' },
-              horzLines: { color: '#1f2937' },
-            },
-            timeScale: {
-              timeVisible: true,
-              secondsVisible: false,
-            },
-          });
-          
-          macdChartRef.current = macdChart;
-          
-          // MACD Line
-          const macdLineData = macdData.map((item: any) => ({
-            time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-            value: item.macd,
-          })).filter((d: any) => d.value !== null);
-          
-          const macdSeries = macdChart.addSeries(LineSeries, {
-            color: '#60a5fa',
-            lineWidth: 2,
-            title: 'MACD',
-          });
-          macdSeries.setData(macdLineData);
-          
-          // Signal Line
-          const signalLineData = macdData.map((item: any) => ({
-            time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-            value: item.signal,
-          })).filter((d: any) => d.value !== null);
-          
-          const signalSeries = macdChart.addSeries(LineSeries, {
-            color: '#fb923c',
-            lineWidth: 2,
-            title: 'Signal',
-          });
-          signalSeries.setData(signalLineData);
-          
-          // Histogram
-          const histogramData = macdData.map((item: any) => ({
-            time: Math.floor(new Date(item.timestamp).getTime() / 1000) as UTCTimestamp,
-            value: item.histogram,
-            color: item.histogram >= 0 ? '#00c853' : '#ff1744',
-          })).filter((d: any) => d.value !== null);
-          
-          const histogramSeries = macdChart.addSeries(HistogramSeries, {
-            color: '#60a5fa',
-          });
-          histogramSeries.setData(histogramData);
-        }
-        
-      } catch (err) {
-        console.error('❌ Chart error:', err);
-        setError('Failed to load chart data');
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchAndRender();
+        const seen = new Set<number>();
+        const data: Candle[] = raw
+          .map((c) => ({
+            time: toChartTime(utcMs(c.timestamp)),
+            open: Number(c.open),
+            high: Number(c.high),
+            low: Number(c.low),
+            close: Number(c.close),
+          }))
+          .sort((a, b) => a.time - b.time)
+          .filter((c) => (seen.has(c.time) ? false : (seen.add(c.time), true)));
 
+        const times = data.map((c) => c.time);
+        const closes = data.map((c) => c.close);
+        const s = series.current;
+        s.candles?.setData(data);
+        s.ema20?.setData(line(times, ema(closes, 20)));
+        s.ema50?.setData(line(times, ema(closes, 50)));
+        s.ema200?.setData(line(times, ema(closes, 200)));
+        const bb = bollinger(closes, 20, 2);
+        s.bbUp?.setData(line(times, bb.upper));
+        s.bbMid?.setData(line(times, bb.mid));
+        s.bbLow?.setData(line(times, bb.lower));
+        const r = line(times, rsi(closes, 14));
+        s.rsi?.setData(r);
+        const m = macd(closes);
+        s.macd?.setData(line(times, m.line));
+        s.macdSignal?.setData(line(times, m.signal));
+        s.macdHist?.setData(
+          m.hist.flatMap((v, i) => (v === null ? [] : [{ time: times[i] as Time, value: v, color: v >= 0 ? GREEN : RED }])),
+        );
+
+        lastTimes.current = times;
+        lastTrades.current = tradesRes?.data ?? null;
+        drawTrades();
+        if (first) charts.current[0]?.timeScale().fitContent();
+
+        const live = latestRes?.data?.latest_price;
+        onUpdatedRef.current?.({
+          at: new Date(),
+          livePrice: typeof live === 'number' ? live : live ? Number(live) : null,
+          note: tradesRes?.data?.mt5_note ?? null,
+        });
+      } catch (err) {
+        console.error('Chart error:', err);
+        if (first) setError('Failed to load chart data. Is the backend running?');
+      } finally {
+        if (first) setLoading(false);
+      }
+    },
+    [symbol, timeframe, drawTrades],
+  );
+
+  // Build the charts once per symbol/timeframe, then refresh data in place (keeps your zoom).
+  useEffect(() => {
+    if (!mainRef.current || !rsiRef.current || !macdRef.current) return;
+    const main = createChart(mainRef.current, chartOptions);
+    const rsiChart = createChart(rsiRef.current, chartOptions);
+    const macdChart = createChart(macdRef.current, chartOptions);
+    charts.current = [main, rsiChart, macdChart];
+
+    const s: Record<string, ISeriesApi<any>> = {};
+    s.candles = main.addSeries(CandlestickSeries, {
+      upColor: GREEN, downColor: RED, borderUpColor: GREEN, borderDownColor: RED, wickUpColor: GREEN, wickDownColor: RED,
+    });
+    const overlay = { lineWidth: 1 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+    s.ema20 = main.addSeries(LineSeries, { ...overlay, color: '#fbbf24', title: 'EMA 20' });
+    s.ema50 = main.addSeries(LineSeries, { ...overlay, color: '#60a5fa', title: 'EMA 50' });
+    s.ema200 = main.addSeries(LineSeries, { ...overlay, lineWidth: 2, color: '#a78bfa', title: 'EMA 200' });
+    s.bbUp = main.addSeries(LineSeries, { ...overlay, color: '#f87171', lineStyle: LineStyle.Dotted });
+    s.bbMid = main.addSeries(LineSeries, { ...overlay, color: '#9ca3af', lineStyle: LineStyle.Dotted });
+    s.bbLow = main.addSeries(LineSeries, { ...overlay, color: '#f87171', lineStyle: LineStyle.Dotted });
+    s.rsi = rsiChart.addSeries(LineSeries, { color: '#a855f7', lineWidth: 2, title: 'RSI 14' });
+    s.rsi.createPriceLine({ price: 70, color: RED, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
+    s.rsi.createPriceLine({ price: 30, color: GREEN, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
+    s.macd = macdChart.addSeries(LineSeries, { color: '#60a5fa', lineWidth: 2, title: 'MACD' });
+    s.macdSignal = macdChart.addSeries(LineSeries, { color: '#fb923c', lineWidth: 2, title: 'Signal' });
+    s.macdHist = macdChart.addSeries(HistogramSeries, { color: '#60a5fa' });
+    series.current = s;
+    markers.current = createSeriesMarkers(s.candles, []);
+    priceLines.current = [];
+
+    // keep the lower panes scrolled/zoomed with the price chart
+    main.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (!range) return;
+      [rsiChart, macdChart].forEach((c) => {
+        try {
+          c.timeScale().setVisibleLogicalRange(range);
+        } catch {
+          // pane has no data yet
+        }
+      });
+    });
+
+    load(true);
+    const timer = window.setInterval(() => load(false), REFRESH_MS);
     return () => {
-      cancelled = true;
-      cleanupCharts();
+      window.clearInterval(timer);
+      charts.current.forEach((c) => c.remove());
+      charts.current = [];
+      series.current = {};
+      markers.current = null;
+      priceLines.current = [];
     };
-  }, [symbol, timeframe, showRSI, showMACD, showBollinger]);
+  }, [load]);
+
+  // Toggles only show/hide lines: no reload.
+  useEffect(() => {
+    const s = series.current;
+    ['ema20', 'ema50', 'ema200'].forEach((k) => s[k]?.applyOptions({ visible: show.ema }));
+    ['bbUp', 'bbMid', 'bbLow'].forEach((k) => s[k]?.applyOptions({ visible: show.bollinger }));
+    drawTrades();
+  }, [show, drawTrades]);
 
   return (
-    <div className="bg-trade-card rounded-xl p-6 border border-trade-border">
-      {/* Controls */}
-      <div className="flex flex-wrap gap-4 mb-4">
-       {/* <div>
-          <label className="block text-gray-400 text-sm mb-1">Symbol</label>
-          <select
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-            className="bg-trade-bg border border-trade-border rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:border-blue-500"
-          >
-            {symbols.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-        
-        <div>
-          <label className="block text-gray-400 text-sm mb-1">Timeframe</label>
-          <select
-            value={timeframe}
-            onChange={(e) => setTimeframe(e.target.value)}
-            className="bg-trade-bg border border-trade-border rounded-lg px-3 py-1.5 text-white text-sm focus:outline-none focus:border-blue-500"
-          >
-            {timeframes.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-        </div> */}
-        
-        <div className="flex items-end gap-4">
-          <label className="flex items-center gap-2 text-gray-400 text-sm">
-            <input
-              type="checkbox"
-              checked={showRSI}
-              onChange={(e) => onShowRSIChange?.(e.target.checked)}
-              className="rounded bg-trade-bg border-trade-border"
-            />
-            RSI
-          </label>
-          <label className="flex items-center gap-2 text-gray-400 text-sm">
-            <input
-              type="checkbox"
-              checked={showMACD}
-              onChange={(e) => onShowMACDChange?.(e.target.checked)}
-              className="rounded bg-trade-bg border-trade-border"
-            />
-            MACD
-          </label>
-          <label className="flex items-center gap-2 text-gray-400 text-sm">
-            <input
-              type="checkbox"
-              checked={showBollinger}
-              onChange={(e) => onShowBollingerChange?.(e.target.checked)}
-              className="rounded bg-trade-bg border-trade-border"
-            />
-            Bollinger
-          </label>
-        </div>
-      </div>
-      
-      {/* Chart */}
-      {loading ? (
-        <div className="flex items-center justify-center h-[500px] text-gray-400">Loading chart...</div>
-      ) : error ? (
-        <div className="flex items-center justify-center h-[500px] text-red-500">{error}</div>
-      ) : (
-        <div className="space-y-2">
-          <div ref={chartContainerRef} className="w-full h-[400px]" />
-          {showRSI && <div ref={rsiContainerRef} className="w-full h-[150px]" />}
-          {showMACD && <div ref={macdContainerRef} className="w-full h-[150px]" />}
+    <div className="bg-trade-card rounded-xl p-4 border border-trade-border relative">
+      {(loading || error) && (
+        <div
+          className={`absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-trade-card/90 ${
+            error ? 'text-red-500' : 'text-gray-400'
+          }`}
+        >
+          {error || 'Loading chart...'}
         </div>
       )}
+      <div className="space-y-2">
+        <div ref={mainRef} className="w-full h-[460px]" />
+        <div ref={rsiRef} className="w-full h-[140px]" style={{ display: show.rsi ? 'block' : 'none' }} />
+        <div ref={macdRef} className="w-full h-[140px]" style={{ display: show.macd ? 'block' : 'none' }} />
+      </div>
     </div>
   );
 };
