@@ -64,6 +64,15 @@ def env(monkeypatch):
 
     market_data.get_or_fetch_market_data = get_or_fetch_market_data
 
+    def current_price(symbol, closing_side=None):
+        # no MT5 in these tests: same fallback as market_data.current_price
+        data = get_or_fetch_market_data(symbol, "1h", 1)
+        if data:
+            return float(data[0]["close"]), data[0].get("timestamp"), "last_1h_close"
+        return None, None, None
+
+    market_data.current_price = current_price
+
     orders = types.ModuleType("orders")
 
     class OrderManager:

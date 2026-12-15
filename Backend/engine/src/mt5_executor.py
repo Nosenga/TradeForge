@@ -2,8 +2,13 @@
 Live order execution through the official MetaTrader5 Python package
 (free, from MetaQuotes: `pip install MetaTrader5`, Windows only).
 
-How it works: Python talks to the MT5 terminal that is already open and
-logged in on this PC. TradeForge never sees or stores the account password.
+How it works: Python drives the MT5 terminal installed on this PC.
+- If MT5_LOGIN, MT5_PASSWORD and MT5_SERVER are set in Backend/engine/.env,
+  TradeForge starts the terminal itself (MT5_PATH if it can't find it) and
+  logs in to that account, so nobody has to open MT5 and log in first.
+- If they are empty, it uses whatever account the open terminal is logged in to.
+The password is read from .env only: it is never stored in the database, sent
+by the API, shown on the dashboard or written to logs or error messages.
 
 Safety:
 - Every order goes through risk_guard.check_order() (kill switch, DEMO only,
@@ -15,7 +20,8 @@ Safety:
 """
 
 import os
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import risk_guard
@@ -25,6 +31,9 @@ DEVIATION_POINTS = 20              # max slippage accepted on market orders
 TRADE_RETCODE_DONE = 10009
 
 _mt5 = None                         # the MetaTrader5 module once loaded
+_login_error = ""                   # last failed auto-login (never holds the password)
+_retry_at = 0.0                     # no new login attempt before this time: repeated wrong
+LOGIN_RETRY_SECONDS = 60            # passwords can get an account blocked by the broker
 
 
 def _load():
@@ -63,12 +72,72 @@ def find_symbols(search: str = "") -> list:
              "visible": bool(getattr(s, "visible", False))} for s in rows][:200]
 
 
+def login_settings() -> Optional[dict]:
+    """Account details from .env, or None when auto-login is not set up.
+    Never return this from an API route: it holds the password."""
+    login = os.getenv("MT5_LOGIN", "").strip()
+    password = os.getenv("MT5_PASSWORD", "")
+    server = os.getenv("MT5_SERVER", "").strip()
+    if not (login and password and server):
+        return None
+    try:
+        login_no = int(login)
+    except ValueError:
+        raise RuntimeError("MT5_LOGIN in .env must be the account NUMBER (digits only)")
+    return {"login": login_no, "password": password, "server": server}
+
+
+def auto_login_enabled() -> bool:
+    return bool(os.getenv("MT5_LOGIN", "").strip() and os.getenv("MT5_PASSWORD", "")
+                and os.getenv("MT5_SERVER", "").strip())
+
+
+def _error(mt5) -> str:
+    """MT5's last error, which never contains the password."""
+    try:
+        code, text = mt5.last_error()
+        pw = os.getenv("MT5_PASSWORD", "")
+        text = str(text).replace(pw, "***") if pw else str(text)
+        return f"{text} (code {code})"
+    except Exception:
+        return "unknown error"
+
+
 def ensure_connected():
-    """Return the MetaTrader5 module, connected to the open terminal."""
+    """Return the MetaTrader5 module, connected and (with .env details) logged in."""
+    global _login_error, _retry_at
     mt5 = _load()
-    if mt5.terminal_info() is None and not mt5.initialize():
-        raise RuntimeError(f"Could not reach the MT5 terminal: {mt5.last_error()}. "
-                           "Is MetaTrader 5 open and logged in?")
+    creds = login_settings()
+    if creds and _login_error and time.time() < _retry_at:
+        raise RuntimeError(f"{_login_error} Retrying in {int(_retry_at - time.time())} s.")
+    if mt5.terminal_info() is None:
+        kwargs = {}
+        path = os.getenv("MT5_PATH", "").strip()
+        if creds:
+            kwargs.update(creds, timeout=60000)
+        ok = mt5.initialize(path, **kwargs) if path else mt5.initialize(**kwargs)
+        if not ok:
+            hint = (f"Check MT5_LOGIN, MT5_PASSWORD and MT5_SERVER in .env (server like "
+                    f"{creds['server']!r} must match MT5 exactly)" if creds
+                    else "Is MetaTrader 5 open and logged in? Or set MT5_LOGIN, MT5_PASSWORD "
+                         "and MT5_SERVER in .env to log in automatically")
+            msg = f"Could not start or log in to MT5: {_error(mt5)}. {hint}."
+            if creds:
+                _login_error, _retry_at = msg, time.time() + LOGIN_RETRY_SECONDS
+            raise RuntimeError(msg)
+        _login_error = ""
+        return mt5
+    if creds:
+        info = mt5.account_info()
+        if info is None or info.login != creds["login"] or info.server != creds["server"]:
+            # terminal open but logged out or on another account: log in to the .env one
+            if not mt5.login(creds["login"], password=creds["password"], server=creds["server"],
+                             timeout=60000):
+                _login_error = (f"MT5 login to account {creds['login']} on {creds['server']} "
+                                f"failed: {_error(mt5)}. Check the details in .env.")
+                _retry_at = time.time() + LOGIN_RETRY_SECONDS
+                raise RuntimeError(_login_error)
+    _login_error = ""
     return mt5
 
 
@@ -101,6 +170,7 @@ def account() -> dict:
         "equity": float(info.equity),
         "margin_free": float(info.margin_free),
         "leverage": info.leverage,
+        "auto_login": auto_login_enabled(),
     }
 
 
@@ -121,6 +191,38 @@ def positions(only_tradeforge: bool = False) -> list:
             "take_profit": float(p.tp) or None,
             "profit": float(p.profit),
             "magic": p.magic,
+        })
+    return out
+
+
+def trade_history(symbol: str, days: int = 90, now: Optional[datetime] = None) -> list:
+    """TradeForge's own MT5 deals (MAGIC) on one symbol over the last `days`, for chart markers.
+
+    Times are converted from broker server time to UTC like the candles.
+    Each deal is an entry ("in") or an exit ("out"); exits carry the profit.
+    """
+    import mt5_data  # local import: mt5_data imports this module
+    mt5 = _load()
+    now = now or datetime.now(timezone.utc)
+    offset_h = mt5_data.server_offset_hours(mt5)
+    # history_deals_get reads in server time, so widen the window by the offset
+    start = now - timedelta(days=days)
+    deals = mt5.history_deals_get(start - timedelta(hours=24), now + timedelta(hours=24)) or ()
+    sym = broker_symbol(symbol)
+    entry_in = getattr(mt5, "DEAL_ENTRY_IN", 0)
+    out = []
+    for d in deals:
+        if d.magic != MAGIC or d.symbol != sym or d.type not in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL):
+            continue
+        ts = datetime.fromtimestamp(int(d.time), tz=timezone.utc) - timedelta(hours=offset_h)
+        out.append({
+            "time": ts.replace(tzinfo=None).isoformat(),
+            "side": "BUY" if d.type == mt5.DEAL_TYPE_BUY else "SELL",
+            "entry": "in" if d.entry == entry_in else "out",
+            "price": float(d.price),
+            "lots": float(d.volume),
+            "profit": float(d.profit) if d.entry != entry_in else None,
+            "position_id": getattr(d, "position_id", None),
         })
     return out
 

@@ -27,6 +27,7 @@ Assumptions, kept deliberately simple and on the cautious side:
 No commission, swap or slippage beyond the spread is modelled.
 """
 
+import math
 import time
 import threading
 
@@ -146,6 +147,21 @@ def signals_by_time(strategy_id, df, symbol, timeframe, htf_history=None):
     return out
 
 
+def r_summary(rs):
+    """t statistic (avg R / standard error) and worst peak-to-trough drop in R."""
+    n = len(rs)
+    if not n:
+        return {"t": None, "max_dd_r": 0.0}
+    mean = sum(rs) / n
+    sd = math.sqrt(sum((r - mean) ** 2 for r in rs) / (n - 1)) if n > 1 else 0.0
+    peak = run = dd = 0.0
+    for r in rs:
+        run += r
+        peak = max(peak, run)
+        dd = max(dd, peak - run)
+    return {"t": round(mean / (sd / math.sqrt(n)), 2) if sd else None, "max_dd_r": round(dd, 2)}
+
+
 def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
                  initial_balance=10000.0, lot_size=0.1,
                  stop_loss_pips=50, take_profit_pips=100,
@@ -153,7 +169,8 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
                  stop_mode="PIPS", atr_mult=2.5, risk_reward=2.0, htf_history=None,
                  session=None, breakeven_r=None, trail_atr=None,
                  partial_r=None, partial_frac=0.5, max_spread_atr=None,
-                 precomputed=None):
+                 precomputed=None, spread_series=None, skip_entry=None,
+                 use_recorded_spread=False):
     """Run a backtest. `history`/`htf_history` let tests pass DataFrames instead of calling the API.
 
     Optional filters and exits (all off by default):
@@ -164,6 +181,12 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
       partial_r       close `partial_frac` of the position at this many R
       risk_reward     0 = no fixed take profit (exit by stop/trailing only)
     `precomputed` = signals_by_time(...) to skip rescanning (strategies 5-8).
+    `spread_series` = spread in PRICE units per candle (index = candle time), e.g. MT5's
+                    recorded spread; each trade pays the spread of the candle before entry,
+                    never less than the flat spread. None = flat spread for every trade.
+    `skip_entry`    = callable(entry_time) -> truthy to skip that entry (news windows).
+    `use_recorded_spread` = when no spread_series is given, use the history's own
+                    `spread` column (MT5 candles carry it) if there is one.
     """
     symbol = symbol.upper()
     stop_mode = (stop_mode or "PIPS").upper()
@@ -188,11 +211,14 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     # keep warm-up bars before the start so indicators are ready
     df = df.iloc[max(0, first_in_range - warmup):]
     df = df[df.index < end]
-    test_start = max(df.index.searchsorted(start), warmup)
+    test_start = int(max(df.index.searchsorted(start), warmup))  # plain int: numpy ints break the JSON reply
 
     if len(df) - test_start < 20:
         return {"error": "Not enough data in that date range. Try a more recent range "
                          "(history is limited to the most recent candles available)."}
+
+    if spread_series is None and use_recorded_spread and "spread" in df.columns:
+        spread_series = df["spread"].astype(float)
 
     pip = pip_size(symbol)
     spread = (DEFAULT_SPREAD_PIPS.get(symbol, 2.0) if spread_pips is None else float(spread_pips)) * pip
@@ -215,12 +241,19 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     trades = []
     equity_curve = []
     tr = None  # open trade
-    skipped = {"confidence": 0, "session": 0, "spread": 0}
+    skipped = {"confidence": 0, "session": 0, "spread": 0, "news": 0}
+    flat_spread = spread
+    bar_spread = None
+    if spread_series is not None:
+        bar_spread = np.maximum(spread_series.reindex(times).ffill().fillna(flat_spread).to_numpy(dtype=float),
+                                flat_spread)
 
     for i in range(test_start, len(df)):
         ts = times[i]
 
         # 1) Enter at this bar's open if the previous closed bar gave a signal
+        if tr is None and bar_spread is not None:
+            spread = bar_spread[i - 1]
         if tr is None:
             sig = signal_at(i - 1) or {}
             action = sig.get("action")
@@ -232,6 +265,8 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
                     skipped["session"] += 1
                 elif max_spread_atr and not np.isnan(a_prev) and spread > max_spread_atr * a_prev:
                     skipped["spread"] += 1
+                elif skip_entry is not None and skip_entry(ts):
+                    skipped["news"] += 1
                 else:
                     sign = 1 if action == "BUY" else -1
                     entry = o[i] + spread if action == "BUY" else o[i]
@@ -329,6 +364,11 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
     rs = [t["r_multiple"] for t in closed]
     total_r = sum(rs)
     loss_r = -sum(r for r in rs if r < 0)
+    r_stats = r_summary(rs)
+    r_curve, run_r = [], 0.0
+    for t in closed:
+        run_r += t["r_multiple"]
+        r_curve.append({"timestamp": str(t.get("exit_time") or t.get("entry_time")), "r": round(run_r, 2)})
 
     peak, max_dd = float(initial_balance), 0.0
     for point in equity_curve:
@@ -357,6 +397,10 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
         "profit_factor_r": (sum(r for r in rs if r > 0) / loss_r) if loss_r > 0 else None,
         "total_r": round(total_r, 2),
         "avg_r": round(total_r / len(closed), 3) if closed else 0.0,
+        # t = avg R / its standard error: ~2+ is unlikely to be luck for one test
+        "t_stat": r_stats["t"],
+        "max_drawdown_r": r_stats["max_dd_r"],
+        "r_curve": r_curve,
         "max_drawdown": max_dd,
         "total_profit": round(total_profit, 2),
         "total_loss": round(total_loss, 2),
@@ -369,7 +413,8 @@ def run_backtest(symbol, strategy_id, timeframe, start_date, end_date,
             "take_profit_pips": take_profit_pips,
             "atr_mult": atr_mult,
             "risk_reward": risk_reward,
-            "spread_pips": spread / pip,
+            "spread_pips": flat_spread / pip,
+            "spread_from_history": spread_series is not None,
             "min_confidence": min_confidence,
             "session": session,
             "max_spread_atr": max_spread_atr,

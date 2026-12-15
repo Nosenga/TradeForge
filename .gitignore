@@ -42,3 +42,9 @@ Thumbs.db
 *.temp
 # Test baseline outputs
 baseline*.txt
+
+# News guard calendar cache
+news_cache.json
+
+# Forge Hub pause state
+hub_state.json

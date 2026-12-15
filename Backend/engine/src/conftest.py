@@ -8,3 +8,6 @@ def _default_data_provider(monkeypatch):
     monkeypatch.delenv("MT5_SERVER_UTC_OFFSET_HOURS", raising=False)
     monkeypatch.delenv("MT5_SYMBOL_SUFFIX", raising=False)
     monkeypatch.delenv("MT5_SYMBOL_MAP", raising=False)
+    # Never send real Telegram alerts from a test run, whatever your .env says
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "")

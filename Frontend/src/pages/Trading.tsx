@@ -98,7 +98,7 @@ const Trading: React.FC = () => {
   const [strategiesLoaded, setStrategiesLoaded] = useState(false);
 
   const [tradeForm, setTradeForm] = useState({
-    symbol: 'EURUSD',
+    symbol: 'XAUUSD',
     action: 'BUY',
     lot_size: 0.01,
     stop_loss: '',
@@ -106,16 +106,17 @@ const Trading: React.FC = () => {
   });
 
   const [botForm, setBotForm] = useState({
-    strategy_id: 1,
-    symbol: 'EURUSD',
-    timeframe: '1h',
+    // defaults = the setup that held up in the held-out test (gold 4h EMA Pullback)
+    strategy_id: 6,
+    symbol: 'XAUUSD',
+    timeframe: '4h',
     lot_size: 0.01,
     risk_percent: 1.0,
     stop_loss_pips: 50,
     take_profit_pips: 100,
     min_confidence: 0.6,
     execution_mode: 'PAPER' as 'PAPER' | 'MT5',
-    stop_mode: 'PIPS' as 'PIPS' | 'ATR',
+    stop_mode: 'ATR' as 'PIPS' | 'ATR',
     atr_mult: 2.5,
     risk_reward: 2.0,
     max_spread_atr: 0.1 as number | null
@@ -747,10 +748,10 @@ const Trading: React.FC = () => {
               onChange={(e) => setTradeForm({ ...tradeForm, symbol: e.target.value })}
               className="input"
             >
+              <option value="XAUUSD">XAUUSD</option>
               <option value="EURUSD">EURUSD</option>
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
-              <option value="XAUUSD">XAUUSD</option>
               <option value="BTCUSD">BTCUSD</option>
             </select>
           </div>
@@ -894,11 +895,11 @@ const Trading: React.FC = () => {
                     onChange={(e) => setBotForm({ ...botForm, symbol: e.target.value })}
                     className="input"
                   >
-                    <option value="EURUSD">EURUSD</option>
-                    <option value="USDJPY">USDJPY</option>
                     <option value="XAUUSD">XAUUSD</option>
-                    <option value="BTCUSD">BTCUSD</option>
+                    <option value="EURUSD">EURUSD</option>
                     <option value="GBPUSD">GBPUSD</option>
+                    <option value="USDJPY">USDJPY</option>
+                    <option value="BTCUSD">BTCUSD</option>
                   </select>
                 </div>
                 <div>

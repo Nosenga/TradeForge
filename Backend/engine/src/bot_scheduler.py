@@ -5,6 +5,7 @@ Runs trading bots automatically based on signals.
 
 import asyncio
 import json
+import os
 from datetime import datetime
 from typing import Dict, Optional
 from database import db_connection
@@ -12,6 +13,19 @@ from orders import OrderManager
 from strategies import analyze_symbol
 from paper_account import PaperAccountManager
 from market_hours import MarketHours
+import news_guard
+import notifier
+
+# Pause set from the Forge Hub (Telegram). Kept in a file so it survives a restart.
+HUB_STATE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hub_state.json")
+
+
+def _load_paused() -> bool:
+    try:
+        with open(HUB_STATE_FILE, encoding="utf-8") as f:
+            return bool(json.load(f).get("paused"))
+    except (OSError, ValueError):
+        return False
 
 
 BOT_CANDLES = 500   # closed candles per signal check (MT5 history is free)
@@ -148,6 +162,7 @@ class BotScheduler:
         self.running = False
         self.task: Optional[asyncio.Task] = None
         self.check_interval = 60
+        self.paused = _load_paused()   # Forge Hub pause: no new entries, open trades still managed
     
     def create_bot(self, user_id: int, strategy_id: int, symbol: str,
                    timeframe: str = "1h", lot_size: float = 0.01,
@@ -345,6 +360,15 @@ class BotScheduler:
                 print(f"❌ Scheduler error: {e}")
                 await asyncio.sleep(self.check_interval)
     
+    def set_paused(self, paused: bool):
+        self.paused = bool(paused)
+        try:
+            with open(HUB_STATE_FILE, "w", encoding="utf-8") as f:
+                json.dump({"paused": self.paused, "at": datetime.utcnow().isoformat()}, f)
+        except OSError as e:
+            print(f"⚠️  Could not save the pause state: {e}")
+        print("⏸ Bots paused from the Forge Hub" if self.paused else "▶️ Bots resumed from the Forge Hub")
+
     async def _check_all_bots(self):
         """Check all running bots and execute signals."""
         active_bots = [b for b in self.bots.values() if b.is_running]
@@ -378,6 +402,10 @@ class BotScheduler:
         # by the broker (SL/TP sit on the order itself).
         if not is_mt5:
             await self._manage_open_positions(bot)
+
+        # Paused from the Forge Hub: open trades were managed above, but no new entries
+        if self.paused:
+            return
 
         # Step 1.1: Check if market is open for this symbol
         if not MarketHours.is_symbol_tradable(bot.symbol):
@@ -435,6 +463,15 @@ class BotScheduler:
                                symbol=bot.symbol)
             return
 
+        # No new entries around high-impact news (NEWS_GUARD=hold in .env; off by default)
+        news = news_guard.calendar.check(bot.symbol)
+        if news["blocked"]:
+            self.log_bot_event(bot.bot_id, bot.user_id, "INFO", f"{action} skipped: {news['reason']}",
+                               symbol=bot.symbol)
+            return
+        if news["reason"]:
+            print(f"⚠️  Bot {bot.bot_id}: {news['reason']}")
+
         if is_mt5:
             self._execute_mt5(bot, signal, action)
             return
@@ -481,6 +518,8 @@ class BotScheduler:
             bot.last_signal_action = action
             bot.trades_today += 1
             print(f"✅ Bot {bot.bot_id}: {action} {bot.symbol} @ {current_price}")
+            notifier.send(notifier.paper_open(bot.bot_id, action, bot.symbol, current_price,
+                                              stop_loss, take_profit))
         else:
             print(f"❌ Bot {bot.bot_id}: Failed to place order")
     
@@ -575,12 +614,12 @@ class BotScheduler:
         
         for position in positions:
             try:
-                # Get current price
-                data = get_or_fetch_market_data(position['symbol'], "1h", 1)
-                if not data:
+                # Live MT5 price when available (a BUY exits at bid, a SELL at ask),
+                # otherwise the last closed 1h candle
+                from market_data import current_price as price_now
+                current_price, _, _ = price_now(position['symbol'], position.get('action'))
+                if current_price is None:
                     continue
-                
-                current_price = float(data[0]['close'])
                 
                 # ✅ Update P&L in DB
                 OrderManager.update_position(position['position_id'], current_price)
@@ -723,6 +762,9 @@ class BotScheduler:
                     cur.close()
         except Exception as e:
             print(f"❌ Failed to log bot event: {e}")
+        alert = notifier.bot_event(bot_id, log_type, message, symbol)
+        if alert:
+            notifier.send(alert)
 
     
 

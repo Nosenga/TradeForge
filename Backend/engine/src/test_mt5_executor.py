@@ -164,3 +164,79 @@ def test_btc_uses_dollar_pips_and_mapped_name(ex, monkeypatch):
     req = fake.sent[0]
     assert req["symbol"] == "#BTCUSD"
     assert req["sl"] == pytest.approx(89530.0) and req["tp"] == pytest.approx(91030.0)
+
+
+# ---------------------------------------------------------------- auto-login from .env
+SECRET = "s3cret-pw"
+
+
+def _creds(monkeypatch, login="123456", password=SECRET, server="HFMarketsSC-Demo", path=""):
+    for k, v in (("MT5_LOGIN", login), ("MT5_PASSWORD", password), ("MT5_SERVER", server), ("MT5_PATH", path)):
+        monkeypatch.setenv(k, v)
+
+
+def test_no_env_details_plain_initialize(ex, monkeypatch):
+    _creds(monkeypatch, login="", password="", server="")
+    fake = use(ex, monkeypatch, make_fake())
+    calls = []
+    fake.initialize = lambda *a, **kw: calls.append((a, kw)) or True
+    ex.ensure_connected()
+    assert calls == [((), {})]
+    assert ex.account()["auto_login"] is False
+
+
+def test_env_details_log_in_on_start(ex, monkeypatch):
+    _creds(monkeypatch, path=r"C:\MT5\terminal64.exe")
+    fake = use(ex, monkeypatch, make_fake())
+    calls = []
+    fake.initialize = lambda *a, **kw: calls.append((a, kw)) or True
+    ex.ensure_connected()
+    (args, kw), = calls
+    assert args == (r"C:\MT5\terminal64.exe",)
+    assert kw["login"] == 123456 and kw["password"] == SECRET and kw["server"] == "HFMarketsSC-Demo"
+    assert ex.account()["auto_login"] is True
+
+
+def test_open_terminal_on_other_account_switches(ex, monkeypatch):
+    _creds(monkeypatch)
+    fake = use(ex, monkeypatch, make_fake())
+    fake.terminal_info = lambda: NS(connected=True)
+    logins = []
+    fake.login = lambda login, password, server, timeout: logins.append((login, server)) or True
+    ex.ensure_connected()                               # fake account is login 1
+    assert logins == [(123456, "HFMarketsSC-Demo")]
+    fake.account_info = lambda: NS(login=123456, server="HFMarketsSC-Demo")
+    ex.ensure_connected()
+    assert len(logins) == 1                             # already on it: no re-login
+
+
+def test_failed_login_error_never_shows_password(ex, monkeypatch):
+    _creds(monkeypatch)
+    fake = use(ex, monkeypatch, make_fake())
+    fake.initialize = lambda *a, **kw: False
+    fake.last_error = lambda: (-6, "Terminal: Authorization failed")
+    with pytest.raises(RuntimeError) as e:
+        ex.ensure_connected()
+    assert "Authorization failed" in str(e.value) and SECRET not in str(e.value)
+    assert SECRET not in str(ex.account())
+
+
+def test_bad_login_number(ex, monkeypatch):
+    _creds(monkeypatch, login="abc")
+    use(ex, monkeypatch, make_fake())
+    with pytest.raises(RuntimeError, match="account NUMBER"):
+        ex.ensure_connected()
+
+
+def test_failed_login_waits_before_retrying(ex, monkeypatch):
+    _creds(monkeypatch)
+    fake = use(ex, monkeypatch, make_fake())
+    tries = []
+    fake.initialize = lambda *a, **kw: tries.append(1) and False
+    fake.last_error = lambda: (-6, f"Authorization failed for {SECRET}")   # even if MT5 echoed it
+    with pytest.raises(RuntimeError) as e:
+        ex.ensure_connected()
+    assert SECRET not in str(e.value)
+    with pytest.raises(RuntimeError, match="Retrying"):
+        ex.ensure_connected()
+    assert len(tries) == 1          # wrong passwords are not hammered at the broker

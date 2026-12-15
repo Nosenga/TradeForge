@@ -24,6 +24,9 @@ from mt_bridge import mt_bridge
 
 app = FastAPI(title="TradeForge Trading Engine", version="1.0.0")
 
+import hub_api  # Forge Hub (Telegram) routes, localhost + FORGE_HUB_KEY only
+app.include_router(hub_api.router)
+
 # CORS - Allow frontend to talk to backend
 app.add_middleware(
     CORSMiddleware,
@@ -210,12 +213,19 @@ async def get_market_data_endpoint(
 
 @app.get("/api/v1/market-data/{symbol}/latest", dependencies=[Depends(get_current_user_from_token)])
 async def get_latest_price_endpoint(symbol: str):
+    """Live MT5 bid/ask when MT5 is the data source, else the last stored 1h close."""
+    from market_data import live_quote
+    q = live_quote(symbol)
+    if q:
+        return {"symbol": symbol, "latest_price": q["bid"], "bid": q["bid"], "ask": q["ask"],
+                "timestamp": q["timestamp"], "source": "mt5_tick"}
     data = get_market_data(symbol, "1h", limit=1)
     if data is None or len(data) == 0:
         return {"error": "Failed to retrieve latest price."}
     latest_price = data[0]['close']
     timestamp = data[0]['timestamp']
-    return {"symbol": symbol, "latest_price": latest_price, "timestamp": timestamp}
+    return {"symbol": symbol, "latest_price": latest_price, "timestamp": timestamp,
+            "source": "last_1h_close"}
 
 # ============================================
 # ✅ CRITICAL FIX: Multi endpoint MUST come BEFORE the dynamic {symbol} endpoint
@@ -421,87 +431,15 @@ async def get_bollinger_endpoint(
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/v1/strategies")
-async def get_strategies():
-    """List the strategies the bots can run (signals.STRATEGY_MAP).
+async def get_strategies(current_user: dict = Depends(get_current_user_from_token)):
+    """Strategies with their real status (your running bots) and held-out results in R.
 
-    win_rate / total_trades / profit_factor stay null until they come from a
-    real backtest. Run one with POST /api/v1/backtest; do not type numbers in.
+    Numbers come only from Docs/strategy-holdout.csv (holdout_strategies.py);
+    nothing is typed in. Strategies 1-4 were never held-out tested.
     """
-    untested = {"win_rate": None, "total_trades": None, "profit_factor": None}
-    return [
-        {
-            "id": 1,
-            "name": "RSI Oversold/Overbought",
-            "description": "Buy when RSI(14) crosses below 30, sell when it crosses above 70.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["RSI(14)"],
-            **untested,
-        },
-        {
-            "id": 2,
-            "name": "MACD Crossover",
-            "description": "Buy when MACD crosses above its signal line, sell when it crosses below.",
-            "timeframe": "4h",
-            "is_active": True,
-            "indicators": ["MACD(12,26,9)"],
-            **untested,
-        },
-        {
-            "id": 3,
-            "name": "Bollinger Bands Breakout",
-            "description": "Buy when price crosses below the lower band, sell when it crosses above the upper band.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["BB(20,2)"],
-            **untested,
-        },
-        {
-            "id": 4,
-            "name": "SMA Crossover (20/50)",
-            "description": "Buy when SMA(20) crosses above SMA(50), sell when it crosses below.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["SMA(20)", "SMA(50)"],
-            **untested,
-        },
-        {
-            "id": 5,
-            "name": "EMA Trend",
-            "description": "EMA20 crosses EMA50 in the direction of EMA200, with RSI confirming. On M5/M15/H1 it only trades with the H4 trend.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["EMA(20/50/200)", "RSI(14)", "ATR(14)", "H4 trend filter"],
-            **untested,
-        },
-        {
-            "id": 6,
-            "name": "EMA Pullback",
-            "description": "In an EMA50/200 trend, buys a dip to EMA20 that closes back above it (mirror for sells). H4 trend filter on M5/M15/H1.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["EMA(20/50/200)", "RSI(14)", "ATR(14)", "H4 trend filter"],
-            **untested,
-        },
-        {
-            "id": 7,
-            "name": "SMC Sweep",
-            "description": "Liquidity sweep of a swing low/high, break of structure, then entry on the fair value gap retest. Stop sits beyond the sweep.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["Swing points", "BOS", "FVG", "ATR(14)", "H4 trend filter"],
-            **untested,
-        },
-        {
-            "id": 8,
-            "name": "Auto (regime)",
-            "description": "Reads the market with ADX(14): trending (ADX 25+) uses EMA Trend/Pullback, ranging (ADX 20 or less) uses RSI/Bollinger, in between it waits.",
-            "timeframe": "1h",
-            "is_active": True,
-            "indicators": ["ADX(14)", "EMA(20/50/200)", "RSI(14)", "BB(20,2)", "ATR(14)"],
-            **untested,
-        },
-    ]
+    import strategy_catalog
+    from bot_scheduler import bot_scheduler
+    return strategy_catalog.strategies_for_user(bot_scheduler.get_all_bots(current_user['id']))
 
 # ============================================
 # BACKTESTING ENDPOINT
@@ -532,6 +470,13 @@ class BacktestRequest(BaseModel):
     breakeven_r: Optional[float] = Field(None, gt=0, le=10)
     trail_atr: Optional[float] = Field(None, gt=0, le=10)
     partial_r: Optional[float] = Field(None, gt=0, le=10)
+    # charge MT5's recorded spread per candle when the history has it (MT5 data)
+    recorded_spread: bool = True
+    # judge only the newest 30% of the available history (like holdout_strategies.py)
+    held_out: bool = False
+
+
+HELD_OUT_SHARE = 0.30
 
 
 @app.post("/api/v1/backtest")
@@ -542,7 +487,17 @@ async def run_backtest(
     """Backtest one of the bot strategies on real history (see backtest.py for assumptions)."""
     start_date = request.start_date or (datetime.utcnow() - timedelta(days=180)).strftime("%Y-%m-%d")
     end_date = request.end_date or datetime.utcnow().strftime("%Y-%m-%d")
+    held_out_from = None
     try:
+        if request.held_out:
+            history = backtest_engine.load_history(request.symbol.upper(), request.timeframe)
+            if history is None or history.empty:
+                raise HTTPException(status_code=400, detail="No market data returned for backtesting")
+            split = history.index[int(len(history) * (1 - HELD_OUT_SHARE))]
+            held_out_from = split.strftime("%Y-%m-%d")
+            # the chosen dates are ignored: the test is the newest 30% to the end of history
+            start_date = held_out_from
+            end_date = history.index[-1].strftime("%Y-%m-%d")
         result = backtest_engine.run_backtest(
             symbol=request.symbol,
             strategy_id=request.strategy_id,
@@ -563,12 +518,16 @@ async def run_backtest(
             breakeven_r=request.breakeven_r,
             trail_atr=request.trail_atr,
             partial_r=request.partial_r,
+            use_recorded_spread=request.recorded_spread,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Backtest failed: {e}")
 
     if result.get('error'):
         raise HTTPException(status_code=400, detail=result['error'])
+    result["held_out_from"] = held_out_from
     return result
 
 
@@ -801,12 +760,11 @@ async def close_position_endpoint(
     if not position:
         raise HTTPException(404, "Position not found or already closed")
     
-    # Get current price
-    data = get_or_fetch_market_data(position['symbol'], "1h", 1)
-    if not data:
+    # Live MT5 price when available (BUY closes at bid, SELL at ask), else last 1h close
+    from market_data import current_price as price_now
+    current_price, _, _ = price_now(position['symbol'], position.get('action'))
+    if current_price is None:
         raise HTTPException(500, "Could not fetch current price")
-    
-    current_price = float(data[0]['close'])
     
     success = OrderManager.close_position(
         position_id=position_id,
@@ -837,12 +795,11 @@ async def cleanup_positions(
     
     for position in positions:
         try:
-            data = get_or_fetch_market_data(position['symbol'], "1h", 1)
-            if not data:
+            from market_data import current_price as price_now
+            current_price, _, _ = price_now(position['symbol'], position.get('action'))
+            if current_price is None:
                 errors.append(f"No price for {position['symbol']}")
                 continue
-            
-            current_price = float(data[0]['close'])
             
             success = OrderManager.close_position(
                 position_id=position['position_id'],
@@ -944,11 +901,18 @@ async def get_market_overview(
             if not data or len(data) < 2:
                 continue
             
+            from market_data import live_quote
             latest = data[0]
-            previous = data[1]
-            
-            current_price = float(latest['close'])
-            previous_price = float(previous['close'])
+            quote = live_quote(symbol)
+            # live MT5 bid vs the last closed hour; without MT5, last two 1h closes
+            if quote:
+                current_price = quote["bid"]
+                previous_price = float(latest['close'])
+                price_time, price_source = quote["timestamp"], "mt5_tick"
+            else:
+                current_price = float(latest['close'])
+                previous_price = float(data[1]['close'])
+                price_time, price_source = latest['timestamp'], "last_1h_close"
             
             # Calculate change
             change = current_price - previous_price
@@ -962,7 +926,8 @@ async def get_market_overview(
                 "price": current_price,
                 "change": change,
                 "change_pct": change_pct,
-                "timestamp": latest['timestamp'],
+                "timestamp": price_time,
+                "price_source": price_source,
                 "signal": {
                     "action": signal_data.get('action', 'HOLD') if signal_data else 'HOLD',
                     "confidence": signal_data.get('confidence', 0.0) if signal_data else 0.0,
@@ -1069,6 +1034,46 @@ async def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5
         return {"symbols": mt5_executor.find_symbols(search)}
     except RuntimeError as e:
         raise HTTPException(503, str(e))
+
+
+@app.get("/api/v1/chart/trades/{symbol}")
+async def chart_trades(symbol: str, days: int = Query(90, ge=1, le=730),
+                       current_user: dict = Depends(get_current_user_from_token)):
+    """Everything the Chart page marks on the candles for one symbol.
+
+    mt5_open / mt5_deals: TradeForge's own MT5 positions and deals (MT5 owner only;
+    empty with a note when MT5 can't be read). paper_open / paper_orders: your
+    paper trades. Prices and times are as recorded (times in UTC).
+    """
+    from orders import OrderManager
+    symbol = symbol.upper()
+    out = {"symbol": symbol, "mt5_open": [], "mt5_deals": [], "paper_open": [], "paper_orders": [],
+           "mt5_note": None}
+    owner = os.getenv("MT5_OWNER_USERNAME", "").strip()
+    if owner and current_user.get("username") == owner:
+        try:
+            mt5_executor.connect()
+            sym = mt5_executor.broker_symbol(symbol)
+            out["mt5_open"] = [p for p in mt5_executor.positions(only_tradeforge=True) if p["symbol"] == sym]
+            out["mt5_deals"] = mt5_executor.trade_history(symbol, days)
+        except Exception as e:  # MT5 closed, not installed, etc.
+            out["mt5_note"] = str(e)
+    else:
+        out["mt5_note"] = "MT5 trades are shown to the MT5 owner account only"
+    try:
+        out["paper_open"] = [p for p in OrderManager.get_positions(current_user['id'])
+                             if p["symbol"] == symbol]
+        cutoff = datetime.utcnow() - timedelta(days=days)
+        out["paper_orders"] = [
+            {"time": o["filled_at"] or o["created_at"], "side": o["action"],
+             "price": o["filled_price"] or o["entry_price"], "status": o["status"]}
+            for o in OrderManager.get_orders(current_user['id'])
+            if o["symbol"] == symbol and (o["filled_at"] or o["created_at"])
+            and (o["filled_at"] or o["created_at"]) >= cutoff
+        ]
+    except Exception as e:
+        print(f"⚠️  chart trades (paper) for {symbol}: {e}")
+    return out
 
 
 @app.post("/api/v1/mt5/close-all")
