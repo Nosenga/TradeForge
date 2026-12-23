@@ -158,5 +158,10 @@
   "broker": "#BTCUSD",
   "type": "crypto",
   "swap_per_year": -0.07638
+ },
+ "US100.F": {
+  "broker": "US100.F",
+  "type": "stock indices",
+  "swap_per_year": 0.0
  }
 }

@@ -3,6 +3,7 @@ Research prices: Alpha/data/prices.csv (date, ticker, open, high, low, close, sp
 
 Run from Backend/engine/src with MT5 open:
     python -m alpha.prices                    download the study tickers the file doesn't have
+    python -m alpha.prices --add US100.F      download one more HFM index without adding it to the study
     python -m alpha.prices --saved FOLDER     fill it from SignalForge's saved H4 files instead
 
 Read-only for MetaTrader: it asks for candles and swap rates and never sends an order.
@@ -131,11 +132,14 @@ def from_mt5(ticker: str, broker: str, s: cfg.Settings):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--saved", type=Path, help="SignalForge's backend/research_data folder")
+    ap.add_argument("--add", nargs="+", default=[], help="extra HFM index symbols, outside the study")
     args = ap.parse_args(argv)
     s, inst = cfg.load(), cfg.instruments()
+    for t in args.add:
+        inst.setdefault(t, {"broker": t, "type": "stock indices", "swap_per_year": None})
     have = set(load()["ticker"])
     new, failed = {}, []
-    for t in s.study:
+    for t in args.add or s.study:
         if t in have:
             continue
         meta = inst[t]
@@ -152,6 +156,8 @@ def main(argv=None):
             continue
         new[t] = d
         print(report(t, d, meta["type"] == "crypto"))
+        if not args.saved:
+            print(f"          overnight charge or credit for holding: {meta['swap_per_year']:+.2%} a year")
     save(new)
     if new and not args.saved:
         cfg.INSTRUMENTS.write_text(json.dumps(inst, indent=1) + "\n", encoding="utf-8", newline="\n")

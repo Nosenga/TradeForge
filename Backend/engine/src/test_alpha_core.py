@@ -85,3 +85,17 @@ def test_system_file_keeps_the_other_parts(tmp_path, monkeypatch):
     system.update(sleeves=[{"ticker": "X"}])
     system.update(core={"engine": "A"})
     assert system.load() == {"sleeves": [{"ticker": "X"}], "core": {"engine": "A"}}
+
+
+def test_add_downloads_only_the_extra_symbol(tmp_path, monkeypatch):
+    from alpha import prices as p
+    monkeypatch.setattr(cfg, "PRICES", tmp_path / "prices.csv")
+    monkeypatch.setattr(cfg, "INSTRUMENTS", tmp_path / "instruments.json")
+    cfg.INSTRUMENTS.write_text('{"USA100": {"broker": "USA100", "type": "index", "swap_per_year": -0.08}}')
+    asked = []
+    day = frame(walk(5, 0.0)).assign(spread=1.0).rename_axis("date")
+    monkeypatch.setattr(p, "from_mt5", lambda t, broker, s: (asked.append(broker), (day, 0.0))[1])
+    p.main(["--add", "US100.F"])
+    assert asked == ["US100.F"] and set(p.load()["ticker"]) == {"US100.F"}
+    assert cfg.instruments()["US100.F"]["swap_per_year"] == 0.0
+    assert cfg.instruments()["USA100"]["swap_per_year"] == -0.08

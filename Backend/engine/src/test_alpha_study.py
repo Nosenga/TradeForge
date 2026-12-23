@@ -20,7 +20,7 @@ def test_settings_come_from_claude_md():
     s = cfg.load()
     assert s.train[1] < s.locked[0] and s.locked[1] <= s.data_end
     assert 0 < s.cost < 0.01 and s.start_money > 0
-    assert set(s.study) == set(cfg.instruments())
+    assert set(s.study) <= set(cfg.instruments())
     assert cfg.CASH not in s.sleeves and not set(s.never_traded) & set(s.sleeves)
     assert (cfg.ROOT / "CLAUDE.md").read_bytes() == (cfg.ROOT / "AGENTS.md").read_bytes()
 
