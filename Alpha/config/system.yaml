@@ -2,3 +2,19 @@ core:
   engine: USA100
   safe: XAUUSD
   line_days: 200
+funding: on_top   # on_top = a sleeve is bought on top of the core, inside = its slot comes out of the core
+slot: 0.2   # share of the account in one sleeve trade
+margin_rate: 0.0   # a year on borrowed money. 0 on HFM, where the overnight charge on each position is the loan's cost
+size_rule: false   # true = a sleeve trade that starts on a wild day uses half its slot
+ai_layer: false   # true = the bot follows saved Fed calls for the core
+cash: CASH
+cost_per_fill: 0.0005   # share of the traded value on every buy and sell
+sleeves:
+- name: USA500 dip-buy
+  ticker: USA500
+  family: DIP-BUY
+  enabled: true
+  rsi_below: 10
+  exit_above_avg_days: 5
+  max_days: 10
+  stop: 0.08

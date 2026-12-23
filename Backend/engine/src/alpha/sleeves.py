@@ -34,8 +34,8 @@ def find(s=None) -> tuple:
     return rows, names
 
 
-def rules(ticker, family) -> str:
-    p = gates.FAMILIES[family].settings
+def rules(ticker, family, settings=None) -> str:
+    p = {**gates.FAMILIES[family].settings, **(settings or {})}
     if family == "dip-buy":
         return (f"Buy {ticker} at the next open after a day when its RSI(2) closes below {p['rsi_below']} while the price "
                 f"is above its {p['line']}-day line. Sell at the next open after a close above the {p['exit_average']}-day "

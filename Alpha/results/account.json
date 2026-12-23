@@ -1,0 +1,223 @@
+{
+ "rules": {
+  "core": {
+   "engine": "USA100",
+   "safe": "XAUUSD",
+   "line_days": 200
+  },
+  "funding": "on_top",
+  "slot": 0.2,
+  "margin_rate": 0.0,
+  "size_rule": false,
+  "ai_layer": false,
+  "cash": "CASH",
+  "cost_per_fill": 0.0005,
+  "sleeves": [
+   {
+    "name": "USA500 dip-buy",
+    "ticker": "USA500",
+    "family": "DIP-BUY",
+    "enabled": true,
+    "rsi_below": 10,
+    "exit_above_avg_days": 5,
+    "max_days": 10,
+    "stop": 0.08
+   }
+  ]
+ },
+ "steps": [
+  {
+   "added": "Core alone",
+   "return_per_drawdown": 0.26816234379056714,
+   "kept": true
+  },
+  {
+   "added": "USA500 dip-buy",
+   "return_per_drawdown": 0.287209719117626,
+   "kept": true
+  },
+  {
+   "added": "UKOIL breakout",
+   "return_per_drawdown": 0.285797288147103,
+   "kept": false
+  }
+ ],
+ "size_rule_check": {
+  "off": {
+   "total_return": 0.27489080137667643,
+   "return_per_year": 0.08217060431893963,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.287209719117626,
+   "trades": 35,
+   "win_rate": 0.6571428571428571,
+   "average_trade": 0.010469481224685127,
+   "average_win": 0.029168098185963984,
+   "average_loss": -0.025369534617766015,
+   "profit_factor": 2.171075079982312,
+   "average_days_held": 24.314285714285713,
+   "time_in_market": 1.0,
+   "trades_per_year": 11.380645161290323,
+   "most_borrowed": 0.20865774180742663
+  },
+  "on": {
+   "total_return": 0.267823659310765,
+   "return_per_year": 0.08021635719635767,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.28037906755049585,
+   "trades": 35,
+   "win_rate": 0.6571428571428571,
+   "average_trade": 0.010469481224685077,
+   "average_win": 0.029168098185963907,
+   "average_loss": -0.025369534617766015,
+   "profit_factor": 2.1430638395355124,
+   "average_days_held": 24.314285714285713,
+   "time_in_market": 1.0,
+   "trades_per_year": 11.380645161290323,
+   "most_borrowed": 0.20865774180742663
+  }
+ },
+ "correlation": {
+  "Core": {
+   "Core": 1.0,
+   "USA500 dip-buy": 0.29430519213373807
+  },
+  "USA500 dip-buy": {
+   "Core": 0.29430519213373807,
+   "USA500 dip-buy": 1.0
+  }
+ },
+ "on_top": {
+  "Training": {
+   "total_return": 0.27489080137667643,
+   "return_per_year": 0.08217060431893963,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.287209719117626,
+   "trades": 35,
+   "win_rate": 0.6571428571428571,
+   "average_trade": 0.010469481224685127,
+   "average_win": 0.029168098185963984,
+   "average_loss": -0.025369534617766015,
+   "profit_factor": 2.171075079982312,
+   "average_days_held": 24.314285714285713,
+   "time_in_market": 1.0,
+   "trades_per_year": 11.380645161290323,
+   "most_borrowed": 0.20865774180742663
+  },
+  "Locked test": {
+   "total_return": 0.04080374175038659,
+   "return_per_year": 0.020157497173543426,
+   "max_drawdown": -0.26376666626224343,
+   "return_per_drawdown": 0.07642170050973135,
+   "trades": 33,
+   "win_rate": 0.696969696969697,
+   "average_trade": 0.004610677671389263,
+   "average_win": 0.017603251767847484,
+   "average_loss": -0.025272242750464646,
+   "profit_factor": 1.1955481015577998,
+   "average_days_held": 17.21212121212121,
+   "time_in_market": 1.0,
+   "trades_per_year": 16.467326732673268,
+   "most_borrowed": 0.2214065939800156
+  }
+ },
+ "inside": {
+  "Training": {
+   "total_return": 0.23586520707277137,
+   "return_per_year": 0.0712860346286961,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.2491650408611887,
+   "trades": 35,
+   "win_rate": 0.6571428571428571,
+   "average_trade": 0.0009795555580179003,
+   "average_win": 0.014552734277705561,
+   "average_loss": -0.025035703654716784,
+   "profit_factor": 2.0091502877268765,
+   "average_days_held": 24.314285714285713,
+   "time_in_market": 1.0,
+   "trades_per_year": 11.380645161290323,
+   "most_borrowed": 0.001150430733728111
+  },
+  "Locked test": {
+   "total_return": 0.012261419794352024,
+   "return_per_year": 0.006099891561825332,
+   "max_drawdown": -0.26516829070165604,
+   "return_per_drawdown": 0.02300384991615906,
+   "trades": 33,
+   "win_rate": 0.6666666666666666,
+   "average_trade": 0.002810557730431915,
+   "average_win": 0.014324795458900964,
+   "average_loss": -0.020217917726506184,
+   "profit_factor": 1.0655651258248324,
+   "average_days_held": 17.21212121212121,
+   "time_in_market": 1.0,
+   "trades_per_year": 16.467326732673268,
+   "most_borrowed": 0.003707153271842679
+  }
+ },
+ "core": {
+  "Training": {
+   "total_return": 0.2552499790792868,
+   "return_per_year": 0.07672115662572598,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.26816234379056714,
+   "trades": 11,
+   "win_rate": 0.45454545454545453,
+   "average_trade": 0.026223254032782865,
+   "average_win": 0.10510707582587106,
+   "average_loss": -0.03951326412812397,
+   "profit_factor": 2.152794831188412,
+   "average_days_held": 70.45454545454545,
+   "time_in_market": 1.0,
+   "trades_per_year": 3.576774193548387,
+   "most_borrowed": 0.0
+  },
+  "Locked test": {
+   "total_return": 0.014122615980416642,
+   "return_per_year": 0.0070225688855254376,
+   "max_drawdown": -0.26345640185211294,
+   "return_per_drawdown": 0.026655525681503252,
+   "trades": 10,
+   "win_rate": 0.3,
+   "average_trade": 0.002570025440892443,
+   "average_win": 0.06823242415303454,
+   "average_loss": -0.02557100257859703,
+   "profit_factor": 1.0743924733918193,
+   "average_days_held": 50.5,
+   "time_in_market": 1.0,
+   "trades_per_year": 4.99009900990099,
+   "most_borrowed": 0.0
+  }
+ },
+ "whole": {
+  "account": {
+   "total_return": 0.33024453319244285,
+   "return_per_year": 0.05778891285737542,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.20198874728312258,
+   "trades": 67,
+   "win_rate": 0.6865671641791045,
+   "average_trade": 0.007685880526063946,
+   "average_win": 0.022090720887101466,
+   "average_loss": -0.023867579312399197,
+   "profit_factor": 1.7681422402757176,
+   "average_days_held": 21.17910447761194,
+   "time_in_market": 1.0,
+   "trades_per_year": 13.190625,
+   "most_borrowed": 0.22140659398001566
+  },
+  "market": {
+   "total_return": -0.08667683131421156,
+   "return_per_year": -0.01770511536898567,
+   "max_drawdown": -0.26254333222753456,
+   "return_per_drawdown": -0.06743692638760841,
+   "trades": 1,
+   "win_rate": 0.0,
+   "average_trade": -0.08667683131421156,
+   "average_win": null,
+   "average_loss": -0.08667683131421156,
+   "profit_factor": 0.0,
+   "average_days_held": 1279.0,
+   "time_in_market": 1.0
+  }
+ }
+}

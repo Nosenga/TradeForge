@@ -66,22 +66,23 @@ document.querySelectorAll('.chart').forEach(function(box){
 """
 
 
-def home() -> str:
+def settings() -> str:
     rows = "".join(f"<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>" for k, v in cfg.lines().items())
-    return (f'<section class="panel"><h1>TradeForge ALPHA system</h1><p class="sub">Built {date.today():%d %B %Y}. '
-            "HFM demo, research stage: nothing on this page is trading.</p>"
+    return ('<section class="panel"><h2>My settings</h2>'
             f'<div class="scroll"><table class="settings"><tbody>{rows}</tbody></table></div></section>')
 
 
 def build() -> Path:
     sections = HERE / "sections"
     sections.mkdir(exist_ok=True)
-    (sections / "00_home.html").write_text(home(), encoding="utf-8", newline="\n")
+    (sections / "99_settings.html").write_text(settings(), encoding="utf-8", newline="\n")
     body = "\n".join(f.read_text(encoding="utf-8") for f in sorted(sections.glob("*.html")))
+    top = (f'<header><h1>TradeForge ALPHA system</h1><p class="sub">Built {date.today():%d %B %Y}. '
+           "HFM demo, research stage: nothing on this page is trading.</p></header>")
     out = HERE / "index.html"
     out.write_text('<!doctype html><html lang="en"><head><meta charset="utf-8">'
                    '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                   f"<title>TradeForge ALPHA</title><style>{CSS}</style></head><body><main>{body}</main><script>{HOVER}</script></body></html>",
+                   f"<title>TradeForge ALPHA</title><style>{CSS}</style></head><body><main>{top}{body}</main><script>{HOVER}</script></body></html>",
                    encoding="utf-8", newline="\n")
     return out
 

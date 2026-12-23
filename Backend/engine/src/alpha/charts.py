@@ -53,6 +53,47 @@ def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H) -> st
             f'<div class="tip"></div></div>' + (legend({n: colors[n] for n in series}) if len(series) > 1 else ""))
 
 
+def area_chart(shares, colors: dict, shade=None) -> str:
+    """Stacked areas of a DataFrame of percentages, one column per series, with the same crosshair."""
+    days, tops = shares.index, shares.cumsum(axis=1)
+    hi = max(tops.iloc[:, -1].max(), 100) * 1.05
+    x = lambda i: LEFT + i * (W - LEFT - RIGHT) / max(len(days) - 1, 1)
+    y = lambda v: TOP + (hi - v) / hi * (H - TOP - BOTTOM)
+    out = []
+    if shade:
+        x0 = x(days.searchsorted(shade[0]))
+        out.append(f'<rect class="shade" x="{x0:.1f}" y="{TOP}" width="{W - RIGHT - x0:.1f}" height="{H - TOP - BOTTOM}"/>')
+    for t in _ticks(0, hi):
+        out.append(f'<line class="grid" x1="{LEFT}" x2="{W - RIGHT}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'
+                   f'<text x="{LEFT - 8}" y="{y(t) + 4:.1f}" text-anchor="end">{t:g}%</text>')
+    below = [0.0] * len(days)
+    for name in shares:
+        top = tops[name].tolist()
+        # only the days it is held, one shape per stretch
+        on, start = (shares[name] > 0).tolist() + [False], None
+        for i, held in enumerate(on):
+            if held and start is None:
+                start = i
+            elif not held and start is not None:
+                run = range(start, min(i + 1, len(days)))
+                edge = [f"{x(k):.1f},{y(top[min(k, i - 1)]):.1f}" for k in run]
+                edge += [f"{x(k):.1f},{y(below[min(k, i - 1)]):.1f}" for k in reversed(run)]
+                out.append(f'<polygon points="{" ".join(edge)}" fill="{colors[name]}"/>')
+                start = None
+        below = top
+    if shade:
+        out.append(f'<text x="{x0 + 8:.1f}" y="{TOP + 12}">{html.escape(shade[1])}</text>')
+    for k in range(5):
+        i = round(k * (len(days) - 1) / 4)
+        anchor = "start" if k == 0 else "end" if k == 4 else "middle"
+        out.append(f'<text x="{x(i):.1f}" y="{H - 6}" text-anchor="{anchor}">{days[i]:%b %Y}</text>')
+    data = {"days": [f"{d:%d %b %Y}" for d in days], "left": LEFT, "right": W - RIGHT, "w": W, "unit": "%",
+            "series": {n: [round(float(v), 1) for v in shares[n]] for n in shares}}
+    return (f'<div class="chart" data-chart="{html.escape(json.dumps(data, separators=(",", ":")))}">'
+            f'<svg viewBox="0 0 {W} {H}">{"".join(out)}<line class="cross" y1="{TOP}" y2="{H - BOTTOM}"/></svg>'
+            f'<div class="tip"></div></div>' + legend({n: colors[n] for n in shares}))
+
+
 def legend(colors: dict) -> str:
     return '<p class="legend">' + "".join(
         f'<span style="background:{c}"></span>{html.escape(n)}' for n, c in colors.items()) + "</p>"

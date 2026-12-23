@@ -41,7 +41,7 @@ The course's prompts name folders from an empty project. In TradeForge they mean
 
 ## Backtests
 - Signals use data up to and including that day's close. Every buy and every sell fills at the next day's open and pays the cost in my settings. Every night held pays the overnight cost.
-- Start with the starting money and mark equity at every close. Fractional sizes are fine. Long only, no leverage.
+- Start with the starting money and mark equity at every close. Fractional sizes are fine. Long only. Sleeve trades can be bought on top of the core with borrowed money, as Alpha/config/system.yaml sets out, and borrowed money pays the margin rate in that file. On HFM that rate is 0, because the overnight cost already charges interest on every position.
 - Each window is its own run: start flat, act at the window's first open on the signal from the close before it, and value anything still open at the window's last close.
 - A stop held at the broker fills at the stop price, or at the open if the day opens below it.
 - Nothing gets tested until the backtester has passed its checks on fake data, which Alpha/results/engine_check.json records.
