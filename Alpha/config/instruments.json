@@ -1,0 +1,162 @@
+{
+ "USA500": {
+  "broker": "USA500",
+  "type": "stock indices",
+  "swap_per_year": -0.07908
+ },
+ "USA100": {
+  "broker": "USA100",
+  "type": "stock indices",
+  "swap_per_year": -0.07781
+ },
+ "USA30": {
+  "broker": "USA30",
+  "type": "stock indices",
+  "swap_per_year": -0.07976
+ },
+ "GER40": {
+  "broker": "GER40",
+  "type": "stock indices",
+  "swap_per_year": -0.05999
+ },
+ "UK100": {
+  "broker": "UK100.F",
+  "type": "stock indices",
+  "swap_per_year": 0.0
+ },
+ "JP225": {
+  "broker": "JP225.F",
+  "type": "stock indices",
+  "swap_per_year": 0.0
+ },
+ "FRA40": {
+  "broker": "FRA40.F",
+  "type": "stock indices",
+  "swap_per_year": 0.0
+ },
+ "AUS200": {
+  "broker": "AUS200",
+  "type": "stock indices",
+  "swap_per_year": -0.09224
+ },
+ "XLK": {
+  "broker": "XLK",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLF": {
+  "broker": "XLF",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLE": {
+  "broker": "XLE",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLV": {
+  "broker": "XLV",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLY": {
+  "broker": "XLY",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLP": {
+  "broker": "XLP",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLU": {
+  "broker": "XLU",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "XLB": {
+  "broker": "XLB",
+  "type": "sectors",
+  "swap_per_year": -0.07584
+ },
+ "US10YR": {
+  "broker": "US10YR.F",
+  "type": "bonds",
+  "swap_per_year": 0.0
+ },
+ "EUBUND": {
+  "broker": "EUBUND.F",
+  "type": "bonds",
+  "swap_per_year": null
+ },
+ "XAUUSD": {
+  "broker": "XAUUSD",
+  "type": "metals",
+  "swap_per_year": -0.0715
+ },
+ "XAGUSD": {
+  "broker": "XAGUSD",
+  "type": "metals",
+  "swap_per_year": -0.16688
+ },
+ "PLATINUM": {
+  "broker": "Platinum",
+  "type": "metals",
+  "swap_per_year": -0.00816
+ },
+ "COPPER": {
+  "broker": "Copper",
+  "type": "metals",
+  "swap_per_year": 0.0
+ },
+ "USOIL": {
+  "broker": "USOIL",
+  "type": "energy",
+  "swap_per_year": 0.0
+ },
+ "UKOIL": {
+  "broker": "UKOIL",
+  "type": "energy",
+  "swap_per_year": 0.0
+ },
+ "EURUSD": {
+  "broker": "EURUSD",
+  "type": "currencies",
+  "swap_per_year": -0.02744
+ },
+ "GBPUSD": {
+  "broker": "GBPUSD",
+  "type": "currencies",
+  "swap_per_year": -0.01132
+ },
+ "USDJPY": {
+  "broker": "USDJPY",
+  "type": "currencies",
+  "swap_per_year": 0.0
+ },
+ "AUDUSD": {
+  "broker": "AUDUSD",
+  "type": "currencies",
+  "swap_per_year": -0.0028
+ },
+ "USDCAD": {
+  "broker": "USDCAD",
+  "type": "currencies",
+  "swap_per_year": 0.0
+ },
+ "USDCHF": {
+  "broker": "USDCHF",
+  "type": "currencies",
+  "swap_per_year": 0.0
+ },
+ "NZDUSD": {
+  "broker": "NZDUSD",
+  "type": "currencies",
+  "swap_per_year": -0.02511
+ },
+ "BTCUSD": {
+  "broker": "#BTCUSD",
+  "type": "crypto",
+  "swap_per_year": -0.07638
+ }
+}
