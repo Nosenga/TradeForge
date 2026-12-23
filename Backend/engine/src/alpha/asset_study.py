@@ -91,7 +91,7 @@ def write_report(table, missing, s):
            "- HOLDS UP is judged after HFM's overnight charge, at December 2026 rates, because a safe asset is held for weeks.",
            "- With only a handful of events per asset, a label is a hint about what to test, not proof."]
     md += [f"- {n}" for n in notes(table, missing, s)]
-    (cfg.HOME / "reports" / "asset_study.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (cfg.HOME / "reports" / "asset_study.md").write_text("\n".join(md) + "\n", encoding="utf-8", newline="\n")
 
 
 def heat(v):
@@ -143,7 +143,7 @@ def write_section(table, corr, missing, s):
     out.append('</tbody></table></div><p class="legend"><span style="background:#e66767"></span>opposite'
                '<span style="background:#383838"></span>unrelated'
                '<span style="background:#3987e5"></span>together</p></section>')
-    (cfg.HOME / "dashboard" / "sections" / "01_assets.html").write_text("\n".join(out), encoding="utf-8")
+    (cfg.HOME / "dashboard" / "sections" / "01_assets.html").write_text("\n".join(out), encoding="utf-8", newline="\n")
 
 
 def main():
@@ -151,7 +151,7 @@ def main():
     table, corr, missing = study(s)
     (cfg.HOME / "results").mkdir(exist_ok=True)
     csv = table.drop(columns="plain").assign(labels=[" | ".join(x) for x in table["labels"]])
-    csv.to_csv(cfg.HOME / "results" / "asset_profiles.csv", float_format="%.6g", date_format="%Y-%m-%d")
+    csv.to_csv(cfg.HOME / "results" / "asset_profiles.csv", float_format="%.6g", date_format="%Y-%m-%d", lineterminator="\n")
     write_report(table, missing, s)
     write_section(table, corr, missing, s)
     import runpy

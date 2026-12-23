@@ -87,7 +87,7 @@
  "EUBUND": {
   "broker": "EUBUND.F",
   "type": "bonds",
-  "swap_per_year": null
+  "swap_per_year": 0.0
  },
  "XAUUSD": {
   "broker": "XAUUSD",

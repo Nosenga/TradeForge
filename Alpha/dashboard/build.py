@@ -35,6 +35,29 @@ td i{color:#94a3b8;font-style:normal}tbody tr:hover td{background:#1a1a24}
 .heat tbody tr:hover td{background:inherit}.heat tbody th{text-align:right!important;padding:0 8px;border:0;white-space:nowrap}
 .heat thead th{border:0;padding:0 0 6px;height:78px;text-align:center!important}.heat thead span{writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block}
 .legend{margin:14px 0 0;font-size:13px}.legend span{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 6px 0 14px;vertical-align:-2px}
+.pair{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}.pair .panel{min-width:0}
+.small{font-size:13px;margin:16px 0 0}
+.pill{font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;margin-left:6px;border:1px solid;white-space:nowrap;vertical-align:2px}
+.pill.ok{color:#00e676}.pill.bad{color:#ff3d57}.settings .pill{margin:0}
+.chart{position:relative}svg{display:block;width:100%;height:auto}svg text{fill:#94a3b8;font-size:12px}
+.grid{stroke:#1f1f2e}polyline{fill:none;stroke-width:2;stroke-linejoin:round}.cross{stroke:#64748b;visibility:hidden}
+.tip{position:absolute;top:8px;display:none;pointer-events:none;background:#1a1a24;border:1px solid #2f2f3e;border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.range .track{fill:#1f1f2e}.range .pass{fill:#1d5c3c}.range circle{fill:#f8fafc;stroke:#12121a;stroke-width:2}.range .value{fill:#f8fafc;font-size:15px;font-weight:600}
+"""
+
+HOVER = """
+document.querySelectorAll('.chart').forEach(function(box){
+  var d=JSON.parse(box.dataset.chart),svg=box.querySelector('svg'),cross=box.querySelector('.cross'),tip=box.querySelector('.tip');
+  svg.addEventListener('pointermove',function(e){
+    var r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*d.w,n=d.days.length-1;
+    var i=Math.max(0,Math.min(n,Math.round((x-d.left)/(d.right-d.left)*n))),cx=d.left+i*(d.right-d.left)/n;
+    cross.setAttribute('x1',cx);cross.setAttribute('x2',cx);cross.style.visibility='visible';
+    tip.textContent=d.days[i]+Object.keys(d.series).map(function(k){return '  |  '+k+' '+d.unit+d.series[k][i].toLocaleString('en-US')}).join('');
+    tip.style.display='block';
+    var px=cx/d.w*r.width;tip.style.left=Math.max(0,Math.min(r.width-tip.offsetWidth,px+12))+'px';
+  });
+  svg.addEventListener('pointerleave',function(){cross.style.visibility='hidden';tip.style.display='none'});
+});
 """
 
 
@@ -48,13 +71,13 @@ def home() -> str:
 def build() -> Path:
     sections = HERE / "sections"
     sections.mkdir(exist_ok=True)
-    (sections / "00_home.html").write_text(home(), encoding="utf-8")
+    (sections / "00_home.html").write_text(home(), encoding="utf-8", newline="\n")
     body = "\n".join(f.read_text(encoding="utf-8") for f in sorted(sections.glob("*.html")))
     out = HERE / "index.html"
     out.write_text('<!doctype html><html lang="en"><head><meta charset="utf-8">'
                    '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                   f"<title>TradeForge ALPHA</title><style>{CSS}</style></head><body><main>{body}</main></body></html>",
-                   encoding="utf-8")
+                   f"<title>TradeForge ALPHA</title><style>{CSS}</style></head><body><main>{body}</main><script>{HOVER}</script></body></html>",
+                   encoding="utf-8", newline="\n")
     return out
 
 

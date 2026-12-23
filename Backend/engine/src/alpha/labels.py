@@ -24,12 +24,12 @@ class Minimums:
     snaps_back: int = 12
 
 
-def line(close: pd.Series) -> pd.Series:
-    return close.rolling(LINE).mean()
+def line(close: pd.Series, length: int = LINE) -> pd.Series:
+    return close.rolling(length).mean()
 
 
-def above_line(close: pd.Series) -> pd.Series:
-    return close > line(close)
+def above_line(close: pd.Series, length: int = LINE) -> pd.Series:
+    return close > line(close, length)
 
 
 def trend_days(close: pd.Series) -> pd.Series:

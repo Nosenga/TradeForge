@@ -1,0 +1,38 @@
+{
+ "passed": true,
+ "engine": "74f12bbfe1f0261c",
+ "checks": [
+  {
+   "check": "Planted edge",
+   "pass_range_percent": [
+    0.6,
+    1.2
+   ],
+   "average_trade_percent": 0.8431,
+   "trades": 156,
+   "passed": true
+  },
+  {
+   "check": "Pure noise",
+   "pass_range_percent": [
+    -0.4,
+    0.2
+   ],
+   "average_trade_percent": -0.0989,
+   "trades": 140,
+   "passed": true
+  },
+  {
+   "check": "Cheating signal",
+   "pass_range": "stopped with \"signal uses future data\"",
+   "result": "signal uses future data (cheating, 2020-01-10)",
+   "passed": true
+  },
+  {
+   "check": "Real trend switch",
+   "pass_range": "gets through the guard",
+   "result": "got through on USA30",
+   "passed": true
+  }
+ ]
+}

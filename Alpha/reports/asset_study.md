@@ -42,7 +42,7 @@ Training window only: 2022-01-03 to 2024-12-31. Market ticker: USA30. These labe
 - USDCHF: doesn't keep going after new highs, doesn't bounce after quick drops, moves against the market, holds up when the market falls, bumpy ride.
 - BTCUSD: keeps going after new highs, bounces after quick drops, moves partly with the market, holds up when the market falls, rough ride.
 
-## No label (11)
+## No label (12)
 
 - UK100: doesn't keep going after new highs, doesn't bounce after quick drops, moves with the market, smooth ride.
 - FRA40: doesn't keep going after new highs, doesn't bounce after quick drops, moves with the market, bumpy ride.
@@ -51,6 +51,7 @@ Training window only: 2022-01-03 to 2024-12-31. Market ticker: USA30. These labe
 - XLU: doesn't keep going after new highs, doesn't bounce after quick drops, moves with the market, bumpy ride.
 - XLB: doesn't keep going after new highs, doesn't bounce after quick drops, moves with the market, bumpy ride.
 - US10YR: too few new highs to judge, too few quick drops to judge, barely moves with the market, bumpy ride.
+- EUBUND: too few new highs to judge, too few quick drops to judge, barely moves with the market, bumpy ride.
 - XAGUSD: doesn't keep going after new highs, doesn't bounce after quick drops, moves partly with the market, rough ride.
 - EURUSD: doesn't keep going after new highs, doesn't bounce after quick drops, moves partly with the market, bumpy ride.
 - AUDUSD: doesn't keep going after new highs, too few quick drops to judge, moves with the market, bumpy ride.
@@ -62,4 +63,3 @@ Training window only: 2022-01-03 to 2024-12-31. Market ticker: USA30. These labe
 - With only a handful of events per asset, a label is a hint about what to test, not proof.
 - USA500 has no 200-day line until 2022-05-10 (HFM's prices start too late), so its trend numbers cover less of the window.
 - GER40 has no 200-day line until 2022-09-01 (HFM's prices start too late), so its trend numbers cover less of the window.
-- Not studied yet, prices still to download: EUBUND.

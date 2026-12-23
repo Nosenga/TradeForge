@@ -36,6 +36,17 @@ def closes(until: str, path=None) -> dict:
     return {t: g.set_index("date")["close"].sort_index() for t, g in df.groupby("ticker")}
 
 
+def bars(tickers, path=None) -> dict:
+    """{ticker: open/high/low/close by day} for the backtester. CASH has no bars."""
+    df = load(path)
+    out = {t: df[df["ticker"] == t].set_index("date")[["open", "high", "low", "close"]].sort_index()
+           for t in dict.fromkeys(tickers) if t != cfg.CASH}
+    empty = [t for t, d in out.items() if d.empty]
+    if empty:
+        raise ValueError(f"no prices for {' '.join(empty)}. Run: python -m alpha.prices")
+    return out
+
+
 def h4_to_daily(h4: pd.DataFrame) -> pd.DataFrame:
     """UTC H4 candles -> HFM server days (New York time + 7 hours), same as MT5's own D1."""
     t = h4["time"].dt.tz_localize("UTC").dt.tz_convert("America/New_York").dt.tz_localize(None)
@@ -143,7 +154,7 @@ def main(argv=None):
         print(report(t, d, meta["type"] == "crypto"))
     save(new)
     if new and not args.saved:
-        cfg.INSTRUMENTS.write_text(json.dumps(inst, indent=1) + "\n", encoding="utf-8")
+        cfg.INSTRUMENTS.write_text(json.dumps(inst, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"\n{len(have)} tickers were already saved, {len(new)} added, {len(failed)} missing")
     for f in failed:
         print("  missing", f)
