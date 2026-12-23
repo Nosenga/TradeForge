@@ -18,9 +18,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from alpha import backtest, labels, prices, system
+from alpha import backtest, labels, prices, system, vix
 from alpha import settings as cfg
-from alpha.signals import trend_switch
+from alpha.signals import fear_jump, trend_switch
 
 DRIFT = 0.05
 
@@ -66,13 +66,18 @@ def run(sys: dict = None, start=None, end=None, data: dict = None, **changes) ->
     inst = cfg.instruments()
     swaps = {t: inst[t]["swap_per_year"] for t in tickers(sys)}
 
-    def plan(signal, params):
+    def plan(signal, params, extra=None):
         d = {params[k]: data[params[k]] for k in ("engine", "safe", "ticker") if params.get(k, cfg.CASH) != cfg.CASH}
+        d |= extra or {}
         backtest.guard_once(signal, d, params)
         return signal(d, **params)
 
     core = sys["core"]
-    plans = {"core": plan(trend_switch, {"engine": core["engine"], "safe": core["safe"], "line": core["line_days"]})}
+    params = {"engine": core["engine"], "safe": core["safe"], "line": core["line_days"]}
+    if sys.get("filter"):
+        plans = {"core": plan(fear_jump, {**params, **sys["filter"]}, {"VIX": vix.load(end)})}
+    else:
+        plans = {"core": plan(trend_switch, params)}
     for x in active(sys):
         plans[x["name"]] = plan(*system.signal_of(x))
     return simulate(sys, plans, data, start, end, swaps, s.start_money)

@@ -18,3 +18,7 @@ sleeves:
   exit_above_avg_days: 5
   max_days: 10
   stop: 0.08
+filter:   # when the VIX turns above its median of the last `lookback` days, the core holds `hold` for `days` days
+  hold: CASH
+  days: 5
+  lookback: 365

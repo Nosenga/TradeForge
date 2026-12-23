@@ -10,6 +10,7 @@ NOTES = {
     "funding": "on_top = a sleeve is bought on top of the core, inside = its slot comes out of the core",
     "slot": "share of the account in one sleeve trade",
     "margin_rate": "a year on borrowed money. 0 on HFM, where the overnight charge on each position is the loan's cost",
+    "filter": "when the VIX turns above its median of the last `lookback` days, the core holds `hold` for `days` days",
     "size_rule": "true = a sleeve trade that starts on a wild day uses half its slot",
     "ai_layer": "true = the bot follows saved Fed calls for the core",
     "cost_per_fill": "share of the traded value on every buy and sell",

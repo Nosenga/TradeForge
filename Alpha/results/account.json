@@ -187,37 +187,5 @@
    "trades_per_year": 4.99009900990099,
    "most_borrowed": 0.0
   }
- },
- "whole": {
-  "account": {
-   "total_return": 0.33024453319244285,
-   "return_per_year": 0.05778891285737542,
-   "max_drawdown": -0.2860996646331696,
-   "return_per_drawdown": 0.20198874728312258,
-   "trades": 67,
-   "win_rate": 0.6865671641791045,
-   "average_trade": 0.007685880526063946,
-   "average_win": 0.022090720887101466,
-   "average_loss": -0.023867579312399197,
-   "profit_factor": 1.7681422402757176,
-   "average_days_held": 21.17910447761194,
-   "time_in_market": 1.0,
-   "trades_per_year": 13.190625,
-   "most_borrowed": 0.22140659398001566
-  },
-  "market": {
-   "total_return": -0.08667683131421156,
-   "return_per_year": -0.01770511536898567,
-   "max_drawdown": -0.26254333222753456,
-   "return_per_drawdown": -0.06743692638760841,
-   "trades": 1,
-   "win_rate": 0.0,
-   "average_trade": -0.08667683131421156,
-   "average_win": null,
-   "average_loss": -0.08667683131421156,
-   "profit_factor": 0.0,
-   "average_days_held": 1279.0,
-   "time_in_market": 1.0
-  }
  }
 }

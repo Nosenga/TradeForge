@@ -18,14 +18,15 @@ def _ticks(lo, hi, n=4):
         t += step
 
 
-def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H) -> str:
+def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H, bands=()) -> str:
     """{name: pd.Series by date} on one axis, with a crosshair that shows every value.
 
     unit "$" or "%". shade: (first day, label) shades the chart from that day on.
+    bands: (first day, last day) pairs to shade.
     """
     first = next(iter(series.values()))
     days = first.index
-    show = (lambda v: f"${v:,.0f}") if unit == "$" else (lambda v: f"{v:g}%")
+    show = {"$": "${:,.0f}", "%": "{:g}%", "": "{:,.0f}"}[unit].format
     lo, hi = min(v.min() for v in series.values()), max(v.max() for v in series.values())
     pad = (hi - lo) * 0.05 or 1
     lo, hi = lo - pad, hi + pad
@@ -36,6 +37,9 @@ def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H) -> st
         x0 = x(days.searchsorted(shade[0]))
         out.append(f'<rect class="shade" x="{x0:.1f}" y="{TOP}" width="{W - RIGHT - x0:.1f}" height="{height - TOP - BOTTOM}"/>'
                    f'<text x="{x0 + 8:.1f}" y="{TOP + 16}">{html.escape(shade[1])}</text>')
+    for a, b in bands:
+        x0, x1 = x(days.searchsorted(a)), x(days.searchsorted(b))
+        out.append(f'<rect class="band" x="{x0:.1f}" y="{TOP}" width="{max(x1 - x0, 1):.1f}" height="{height - TOP - BOTTOM}"/>')
     for t in _ticks(lo, hi):
         out.append(f'<line class="grid" x1="{LEFT}" x2="{W - RIGHT}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'
                    f'<text x="{LEFT - 8}" y="{y(t) + 4:.1f}" text-anchor="end">{show(t)}</text>')

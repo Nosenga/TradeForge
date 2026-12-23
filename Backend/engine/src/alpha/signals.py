@@ -83,3 +83,22 @@ def pullback(data: dict, ticker: str, drop: float = 0.03, high: int = 20, exit_h
     c = b["close"]
     return _trades(b, ticker, (c <= c.rolling(high).max() * (1 - drop)) & labels.above_line(c, line),
                    c >= c.rolling(exit_high).max(), stop, max_days)
+
+
+def fear_jump(data: dict, engine: str, safe: str, line: int = labels.LINE, hold: str = cfg.CASH,
+              days: int = 5, lookback: int = 365) -> pd.DataFrame:
+    """The core with a market filter: when the VIX turns high, hold `hold` for `days` days.
+
+    High is above the median of the `lookback` calendar days before. `data["VIX"]` holds one value
+    per date, and each value counts from the first trading day after its date.
+    """
+    plan = trend_switch({t: b for t, b in data.items() if t != "VIX"}, engine, safe, line)
+    vix = data["VIX"]["vix"]
+    high = vix > vix.rolling(f"{lookback}D", closed="left").median()
+    turned = high.index[high & ~high.shift(fill_value=False)]
+    known = plan.index.searchsorted(turned, side="right")
+    jump = pd.Series(0, index=plan.index)
+    jump.iloc[known[known < len(plan)]] = 1
+    plan["filter"] = jump.rolling(days, min_periods=1).max() > 0
+    plan.loc[plan["filter"], "hold"] = hold
+    return plan
