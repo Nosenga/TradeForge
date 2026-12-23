@@ -42,6 +42,10 @@ td i{color:#94a3b8;font-style:normal}tbody tr:hover td{background:#1a1a24}
 .chart{position:relative}svg{display:block;width:100%;height:auto}svg text{fill:#94a3b8;font-size:12px}
 .grid{stroke:#1f1f2e}polyline{fill:none;stroke-width:2;stroke-linejoin:round}.cross{stroke:#64748b;visibility:hidden}
 .tip{position:absolute;top:8px;display:none;pointer-events:none;background:#1a1a24;border:1px solid #2f2f3e;border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.shade{fill:#1a1a24}
+.bars td{text-align:left!important}.bars td:nth-child(2){width:55%}.bars td:nth-child(3){text-align:right!important}.bars td:nth-child(4){color:#94a3b8;white-space:normal}
+.bars div{position:relative;height:14px}.bars i{position:absolute;top:0;height:14px;background:#3987e5;border-radius:4px;opacity:.55}.bars b{position:absolute;top:-4px;height:22px;width:1px;background:#64748b}
+.bars .picked td:first-child{font-weight:700}.bars .picked i{opacity:1}
 .range .track{fill:#1f1f2e}.range .pass{fill:#1d5c3c}.range circle{fill:#f8fafc;stroke:#12121a;stroke-width:2}.range .value{fill:#f8fafc;font-size:15px;font-weight:600}
 """
 
@@ -52,7 +56,7 @@ document.querySelectorAll('.chart').forEach(function(box){
     var r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*d.w,n=d.days.length-1;
     var i=Math.max(0,Math.min(n,Math.round((x-d.left)/(d.right-d.left)*n))),cx=d.left+i*(d.right-d.left)/n;
     cross.setAttribute('x1',cx);cross.setAttribute('x2',cx);cross.style.visibility='visible';
-    tip.textContent=d.days[i]+Object.keys(d.series).map(function(k){return '  |  '+k+' '+d.unit+d.series[k][i].toLocaleString('en-US')}).join('');
+    tip.textContent=d.days[i]+Object.keys(d.series).map(function(k){return '  |  '+k+' '+(d.unit=='$'?'$':'')+d.series[k][i].toLocaleString('en-US')+(d.unit=='%'?'%':'')}).join('');
     tip.style.display='block';
     var px=cx/d.w*r.width;tip.style.left=Math.max(0,Math.min(r.width-tip.offsetWidth,px+12))+'px';
   });

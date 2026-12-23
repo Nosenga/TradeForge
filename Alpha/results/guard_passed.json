@@ -1,0 +1,15 @@
+{
+ "__main__.always {\"ticker\": \"USA100\"}": "e5449c50c6a1c3e1",
+ "alpha.signals.trend_switch {\"average\": \"exponential\", \"engine\": \"USA100\", \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"average\": \"exponential\", \"engine\": \"USA100\", \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"fast\": 50, \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"fast\": 50, \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 100, \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 100, \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 150, \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 150, \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 250, \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"line\": 250, \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"safe\": \"CASH\"}": "0104dfcef57ff0df",
+ "alpha.signals.trend_switch {\"engine\": \"USA100\", \"safe\": \"XAUUSD\"}": "0104dfcef57ff0df"
+}

@@ -1,0 +1,4 @@
+core:
+  engine: USA100
+  safe: XAUUSD
+  line_days: 200

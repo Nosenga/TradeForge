@@ -12,9 +12,17 @@ import numpy as np
 import pandas as pd
 
 from alpha import labels
+from pro_strategies import ema
 
 
-def trend_switch(data: dict, engine: str, safe: str, line: int = labels.LINE) -> pd.DataFrame:
-    """The core: the engine while it closes above its line, otherwise the safe asset."""
+def trend_switch(data: dict, engine: str, safe: str, line: int = labels.LINE,
+                 average: str = "simple", fast: int = None) -> pd.DataFrame:
+    """The core: the engine while it closes above its line, otherwise the safe asset.
+
+    average: "simple" or "exponential" line. fast: compare this shorter average with the
+    line instead of the close (50 with line 200 is the 50/200 crossing).
+    """
     close = data[engine]["close"]
-    return pd.DataFrame({"hold": np.where(labels.above_line(close, line), engine, safe)}, index=close.index)
+    slow = ema(close, line) if average == "exponential" else labels.line(close, line)
+    price = labels.line(close, fast) if fast else close
+    return pd.DataFrame({"hold": np.where(price > slow, engine, safe)}, index=close.index)

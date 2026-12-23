@@ -18,33 +18,71 @@ def _ticks(lo, hi, n=4):
         t += step
 
 
-def line_chart(series: dict, colors: dict, money="$") -> str:
-    """{name: pd.Series by date} on one axis, with a crosshair that shows every value."""
+def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H) -> str:
+    """{name: pd.Series by date} on one axis, with a crosshair that shows every value.
+
+    unit "$" or "%". shade: (first day, label) shades the chart from that day on.
+    """
     first = next(iter(series.values()))
     days = first.index
+    show = (lambda v: f"${v:,.0f}") if unit == "$" else (lambda v: f"{v:g}%")
     lo, hi = min(v.min() for v in series.values()), max(v.max() for v in series.values())
     pad = (hi - lo) * 0.05 or 1
     lo, hi = lo - pad, hi + pad
     x = lambda i: LEFT + i * (W - LEFT - RIGHT) / max(len(days) - 1, 1)
-    y = lambda v: TOP + (hi - v) / (hi - lo) * (H - TOP - BOTTOM)
+    y = lambda v: TOP + (hi - v) / (hi - lo) * (height - TOP - BOTTOM)
     out = []
+    if shade:
+        x0 = x(days.searchsorted(shade[0]))
+        out.append(f'<rect class="shade" x="{x0:.1f}" y="{TOP}" width="{W - RIGHT - x0:.1f}" height="{height - TOP - BOTTOM}"/>'
+                   f'<text x="{x0 + 8:.1f}" y="{TOP + 16}">{html.escape(shade[1])}</text>')
     for t in _ticks(lo, hi):
         out.append(f'<line class="grid" x1="{LEFT}" x2="{W - RIGHT}" y1="{y(t):.1f}" y2="{y(t):.1f}"/>'
-                   f'<text x="{LEFT - 8}" y="{y(t) + 4:.1f}" text-anchor="end">{money}{t:,.0f}</text>')
+                   f'<text x="{LEFT - 8}" y="{y(t) + 4:.1f}" text-anchor="end">{show(t)}</text>')
     for k in range(5):
         i = round(k * (len(days) - 1) / 4)
         anchor = "start" if k == 0 else "end" if k == 4 else "middle"
-        out.append(f'<text x="{x(i):.1f}" y="{H - 6}" text-anchor="{anchor}">{days[i]:%b %Y}</text>')
+        out.append(f'<text x="{x(i):.1f}" y="{height - 6}" text-anchor="{anchor}">{days[i]:%b %Y}</text>')
     for name, v in series.items():
         pts = " ".join(f"{x(i):.1f},{y(p):.1f}" for i, p in enumerate(v))
         out.append(f'<polyline points="{pts}" stroke="{colors[name]}"/>')
-    data = {"days": [f"{d:%d %b %Y}" for d in days], "left": LEFT, "right": W - RIGHT, "w": W,
-            "unit": money, "series": {n: [round(float(p)) for p in v] for n, v in series.items()}}
-    key = "" if len(series) < 2 else '<p class="legend">' + "".join(
-        f'<span style="background:{colors[n]}"></span>{html.escape(n)}' for n in series) + "</p>"
+    data = {"days": [f"{d:%d %b %Y}" for d in days], "left": LEFT, "right": W - RIGHT, "w": W, "unit": unit,
+            "series": {n: [round(float(p), 0 if unit == "$" else 1) for p in v] for n, v in series.items()}}
     return (f'<div class="chart" data-chart="{html.escape(json.dumps(data, separators=(",", ":")))}">'
-            f'<svg viewBox="0 0 {W} {H}">{"".join(out)}<line class="cross" y1="{TOP}" y2="{H - BOTTOM}"/></svg>'
-            f'<div class="tip"></div></div>{key}')
+            f'<svg viewBox="0 0 {W} {height}">{"".join(out)}<line class="cross" y1="{TOP}" y2="{height - BOTTOM}"/></svg>'
+            f'<div class="tip"></div></div>' + (legend({n: colors[n] for n in series}) if len(series) > 1 else ""))
+
+
+def legend(colors: dict) -> str:
+    return '<p class="legend">' + "".join(
+        f'<span style="background:{c}"></span>{html.escape(n)}' for n, c in colors.items()) + "</p>"
+
+
+def strip(held, colors: dict) -> str:
+    """One band under a line chart: which ticker was held each day (a Series by date)."""
+    n, out, start = max(len(held) - 1, 1), [], 0
+    values = held.tolist()
+    x = lambda i: LEFT + i * (W - LEFT - RIGHT) / n
+    for i in range(1, len(values) + 1):
+        if i == len(values) or values[i] != values[start]:
+            end = min(i, len(values) - 1)
+            out.append(f'<rect x="{x(start):.1f}" y="2" width="{max(x(end) - x(start), 1):.1f}" height="16" fill="{colors[values[start]]}">'
+                       f'<title>{html.escape(values[start])}: {held.index[start]:%d %b %Y} to {held.index[i - 1]:%d %b %Y}</title></rect>')
+            start = i
+    return f'<svg viewBox="0 0 {W} 20">{"".join(out)}</svg>' + legend({t: colors[t] for t in dict.fromkeys(values)})
+
+
+def bars(rows, picked=None) -> str:
+    """Horizontal bars for (label, fraction, note) rows, left of zero when negative."""
+    lo, hi = min(0, *(v for _, v, _ in rows)), max(0, *(v for _, v, _ in rows))
+    span = (hi - lo) or 1
+    out = ['<table class="bars"><tbody>']
+    for label, v, note in rows:
+        left, width = (min(v, 0) - lo) / span * 100, abs(v) / span * 100
+        out.append(f'<tr title="{html.escape(label)}: {v:+.1%}"{" class=picked" if label == picked else ""}>'
+                   f'<td>{html.escape(label)}</td><td><div><i style="left:{left:.1f}%;width:{width:.1f}%"></i>'
+                   f'<b style="left:{-lo / span * 100:.1f}%"></b></div></td><td>{v:+.1%}</td><td>{html.escape(note)}</td></tr>')
+    return "".join(out) + "</tbody></table>"
 
 
 def range_bar(value: float, low: float, high: float) -> str:
