@@ -1,0 +1,11 @@
+ticker,family,labels,stopped_at,train_return_per_year,train_max_drawdown,train_return_per_drawdown,train_total_return,train_trades,train_win_rate,train_average_win,train_average_loss,train_profit_factor,train_average_days_held,train_time_in_market,locked_return_per_year,locked_max_drawdown,locked_return_per_drawdown,locked_total_return,locked_trades,locked_win_rate,locked_average_win,locked_average_loss,locked_profit_factor,locked_average_days_held,locked_time_in_market,worst_neighbor_return
+USA500,lower closes,SNAPS BACK,neighbors,0.011222,-0.0240051,0.467485,0.0349156,25,0.6,0.00616911,-0.00574481,1.59984,1.6,0.0516129,,,,,,,,,,,,-0.0341157
+USA100,below the band,SNAPS BACK,enough trades,0.00431585,-0.0970151,0.0444863,0.0133325,6,0.666667,0.0259925,-0.0423752,1.14992,7.66667,0.0593548,,,,,,,,,,,,
+USA30,weak close,SNAPS BACK,profitable,-0.0263098,-0.111462,-0.236043,-0.0787249,65,0.630769,0.00789001,-0.0166147,0.798979,2.90769,0.243871,,,,,,,,,,,,
+GER40,low close,KEEPS GOING | SNAPS BACK,passed,0.0482969,-0.0481064,1.00396,0.154375,28,0.785714,0.0106225,-0.0146261,2.58394,4.32143,0.157757,0.0238821,-0.0865845,0.275825,0.0475495,23,0.695652,0.0145763,-0.0251667,1.26404,5.82609,0.270161,0.101754
+XAUUSD,pullback,SNAPS BACK,passed,0.0590817,-0.0875164,0.675093,0.192804,20,0.7,0.0200401,-0.0166375,2.98767,10.4,0.268734,0.0875937,-0.150459,0.582175,0.182466,24,0.708333,0.030451,-0.0468212,1.42263,7.16667,0.341948,0.0999741
+XLE,sharp fall,KEEPS GOING | SNAPS BACK | HOLDS UP,profitable,-0.0233327,-0.210343,-0.110927,-0.0681157,14,0.785714,0.0232433,-0.101771,0.776995,3.14286,0.0584329,,,,,,,,,,,,
+XLK,momentum,KEEPS GOING | SNAPS BACK,profitable,-0.0551453,-0.199583,-0.276303,-0.155911,7,0.285714,0.0863774,-0.0632888,0.479193,46.2857,0.430279,,,,,,,,,,,,
+USDJPY,two averages,KEEPS GOING | HOLDS UP,locked test,0.0740395,-0.075784,0.976981,0.24672,7,0.714286,0.0474817,-0.00221694,46.2833,74.4286,0.669666,-0.028297,-0.0895331,-0.31605,-0.0559008,7,0.285714,0.0209575,-0.0195704,0.410488,38,0.526733,0.225302
+XLY,calm breakout,KEEPS GOING | SNAPS BACK,profit factor,0.00877062,-0.102237,0.0857871,0.0264366,9,0.555556,0.0395041,-0.0403937,1.16423,17.7778,0.212483,,,,,,,,,,,,
+XLF,channel,KEEPS GOING,profitable,-0.016841,-0.132021,-0.127563,-0.0494848,13,0.230769,0.0494484,-0.0191928,0.733473,19.1538,0.330677,,,,,,,,,,,,

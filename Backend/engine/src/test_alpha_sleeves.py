@@ -91,7 +91,7 @@ def lab(monkeypatch):
 ])
 def test_gates_stop_at_the_first_failure_and_only_see_training(lab, label, normal, neighbor, stop):
     seen = lab(normal, neighbor)
-    row = gates.screen("T", "dip-buy", label, {"T": bars(walk(1))}, G)
+    row = gates.screen("T", gates.FAMILIES["dip-buy"], label, {"T": bars(walk(1))}, G)
     assert row["stopped_at"] == stop and max(seen) <= pd.Timestamp(S.train[1])
 
 
@@ -100,12 +100,12 @@ def test_gates_stop_at_the_first_failure_and_only_see_training(lab, label, norma
 def test_locked_test_runs_once_and_only_after_the_other_gates(lab, locked, end):
     lab(fake(0.1), locked=locked)
     b = {"T": bars(walk(1))}
-    row = gates.locked_test(gates.screen("T", "dip-buy", ["SNAPS BACK"], b, G), b, G)
+    row = gates.locked_test(gates.screen("T", gates.FAMILIES["dip-buy"], ["SNAPS BACK"], b, G), b, G)
     assert row["stopped_at"] == end
     with pytest.raises(ValueError):
         gates.locked_test(row, b, G)
     with pytest.raises(ValueError):
-        gates.locked_test(gates.screen("T", "dip-buy", [], b, G), b, G)
+        gates.locked_test(gates.screen("T", gates.FAMILIES["dip-buy"], [], b, G), b, G)
 
 
 def test_funnel_counts_what_is_left():

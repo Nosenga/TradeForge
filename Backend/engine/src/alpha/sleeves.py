@@ -25,7 +25,7 @@ def find(s=None) -> tuple:
     g = gates.Gates(train=s.train, locked=s.locked)
     names = asset_study.study(s)[0]["labels"]
     training = {t: b.loc[:s.train[1]] for t, b in prices.bars(s.sleeves).items()}
-    rows = [gates.screen(t, f, names[t], training, g) for f in gates.FAMILIES for t in s.sleeves]
+    rows = [gates.screen(t, f, names[t], training, g) for f in gates.FAMILIES.values() for t in s.sleeves]
     left = [r for r in rows if r["stopped_at"] is None]
     if left:
         full = prices.bars([r["ticker"] for r in left])
@@ -46,7 +46,7 @@ def rules(ticker, family) -> str:
             f"below the {p['line']}-day line. Keep a stop at the broker {p['stop']:.0%} below the entry price.")
 
 
-def write_table(rows, names):
+def write_table(rows, names, file="sleeves.csv"):
     out = []
     for r in rows:
         line = {"ticker": r["ticker"], "family": r["family"], "labels": " | ".join(names[r["ticker"]]),
@@ -55,7 +55,7 @@ def write_table(rows, names):
             line |= {f"{window}_{c}": r[window].report[c] if r[window] else None for c in COLUMNS}
         line["worst_neighbor_return"] = min(r["neighbors"]) if r["neighbors"] else None
         out.append(line)
-    pd.DataFrame(out).to_csv(cfg.HOME / "results" / "sleeves.csv", index=False,
+    pd.DataFrame(out).to_csv(cfg.HOME / "results" / file, index=False,
                              float_format="%.6g", encoding="utf-8", lineterminator="\n")
 
 
@@ -76,7 +76,7 @@ def write_report(rows, count):
     (cfg.HOME / "reports" / "sleeves.md").write_text("\n".join(md), encoding="utf-8", newline="\n")
 
 
-def card(r, s) -> str:
+def card(r, text) -> str:
     show = [("Trades", "trades", "{:d}"), ("Win rate", "win_rate", "{:.0%}"), ("Average win", "average_win", "{:+.1%}"),
             ("Average loss", "average_loss", "{:+.1%}"), ("Profit factor", "profit_factor", "{:.2f}"),
             ("Return per year", "return_per_year", "{:+.1%}"), ("Max drawdown", "max_drawdown", "{:.1%}")]
@@ -85,7 +85,7 @@ def card(r, s) -> str:
                    for name, k, f in show)
     name = f"{r['ticker']} {r['family']}"
     return (f'<section class="panel"><h2>{html.escape(name)}</h2>'
-            f'<p class="rules">{html.escape(rules(r["ticker"], r["family"]))}</p>'
+            f'<p class="rules">{html.escape(text)}</p>'
             f"<table><thead><tr><th></th><th></th><th>Training</th><th>Locked test</th></tr></thead><tbody>{body}</tbody></table>"
             '<p class="sub small">$100,000 on this sleeve alone, after all costs</p>'
             + charts.line_chart({name: chained([r["train"], r["locked"]])}, {name: "#3987e5"},
@@ -105,7 +105,7 @@ def write_section(rows, count, s):
     out = ['<section class="panel"><h2>How many sleeves survive the gates?</h2>'
            '<p class="sub">Candidates left after each gate. All gates but the last use 2022 to 2024 only.</p>',
            charts.bars([(n.capitalize(), c, notes[n]) for n, c in count.items()], "Locked test", show=str), "</section>"]
-    out += ['<div class="pair">'] + [card(r, s) for r in good] + ["</div>"] if good else []
+    out += ['<div class="pair">'] + [card(r, rules(r["ticker"], r["family"])) for r in good] + ["</div>"] if good else []
     (cfg.HOME / "dashboard" / "sections" / "04_sleeves.html").write_text("\n".join(out), encoding="utf-8", newline="\n")
 
 

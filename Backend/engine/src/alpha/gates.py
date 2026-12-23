@@ -16,6 +16,7 @@ PASSED = "passed"
 
 @dataclass(frozen=True)
 class Family:
+    name: str
     signal: object
     label: str
     settings: dict
@@ -23,10 +24,10 @@ class Family:
 
 
 FAMILIES = {
-    "dip-buy": Family(signals.dip_buy, "SNAPS BACK",
+    "dip-buy": Family("dip-buy", signals.dip_buy, "SNAPS BACK",
                       {"rsi_below": 10, "exit_average": 5, "max_days": 10, "stop": 0.08, "line": labels.LINE},
                       ({"rsi_below": 5}, {"rsi_below": 15}, {"exit_average": 3}, {"exit_average": 10})),
-    "breakout": Family(signals.breakout, "KEEPS GOING",
+    "breakout": Family("breakout", signals.breakout, "KEEPS GOING",
                        {"high": 50, "low": 20, "stop": 0.10, "line": labels.LINE},
                        ({"high": 20}, {"high": 100}, {"low": 10}, {"low": 50})),
 }
@@ -37,33 +38,38 @@ class Gates:
     train: tuple
     locked: tuple
     min_trades: dict = field(default_factory=lambda: {"dip-buy": 15, "breakout": 6})
+    short_hold: float = 10       # other rules: 15 trades if they hold this many days or less on average, else 6
     min_profit_factor: float = 1.3
     max_drawdown_ratio: float = 2.0
 
+    def enough(self, family: Family, report) -> bool:
+        least = self.min_trades.get(family.name)
+        if least is None:
+            least = 15 if (report["average_days_held"] or 0) <= self.short_hold else 6
+        return report["trades"] >= least
 
-def test(ticker, family, bars, window, change=None) -> backtest.Result:
+
+def test(ticker, family: Family, bars, window, change=None) -> backtest.Result:
     """One sleeve on its own money. `bars` is {ticker: daily bars}."""
-    f = FAMILIES[family]
-    params = {"ticker": ticker, **f.settings, **(change or {})}
-    return backtest.run(f.signal, bars, *window, params, stop=params["stop"])
+    params = {"ticker": ticker, **family.settings, **(change or {})}
+    return backtest.run(family.signal, bars, *window, params, stop=params["stop"])
 
 
-def screen(ticker, family, ticker_labels, bars, g: Gates) -> dict:
+def screen(ticker, family: Family, ticker_labels, bars, g: Gates) -> dict:
     """Every gate before the locked test. `stopped_at` is None when all of them passed."""
-    f = FAMILIES[family]
     bars = {ticker: bars[ticker].loc[:g.train[1]]}
     result = test(ticker, family, bars, g.train)
     r = result.report
-    row = {"ticker": ticker, "family": family, "train": result, "neighbors": None, "locked": None}
+    row = {"ticker": ticker, "family": family.name, "rule": family, "train": result, "neighbors": None, "locked": None}
 
     def neighbors_ok():
-        row["neighbors"] = [test(ticker, family, bars, g.train, n).report["total_return"] for n in f.neighbors]
+        row["neighbors"] = [test(ticker, family, bars, g.train, n).report["total_return"] for n in family.neighbors]
         return min(row["neighbors"]) > 0
 
     checks = {
-        "fits": lambda: f.label in ticker_labels,
+        "fits": lambda: family.label in ticker_labels,
         "profitable": lambda: r["total_return"] > 0,
-        "enough trades": lambda: r["trades"] >= g.min_trades[family],
+        "enough trades": lambda: g.enough(family, r),
         # no profit factor means no losing trade
         "profit factor": lambda: r["profit_factor"] is None or r["profit_factor"] >= g.min_profit_factor,
         "neighbors": neighbors_ok,
@@ -76,7 +82,7 @@ def locked_test(row, bars, g: Gates) -> dict:
     if row["stopped_at"] is not None or row["locked"] is not None:
         raise ValueError(f"{row['ticker']} {row['family']}: the locked test runs once, after every other gate")
     ticker = row["ticker"]
-    row["locked"] = test(ticker, row["family"], {ticker: bars[ticker].loc[:g.locked[1]]}, g.locked)
+    row["locked"] = test(ticker, row["rule"], {ticker: bars[ticker].loc[:g.locked[1]]}, g.locked)
     r = row["locked"].report
     deepest = g.max_drawdown_ratio * row["train"].report["max_drawdown"]
     row["stopped_at"] = PASSED if r["total_return"] > 0 and r["max_drawdown"] >= deepest else "locked test"

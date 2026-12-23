@@ -65,3 +65,21 @@ def breakout(data: dict, ticker: str, high: int = 50, low: int = 20, stop: float
     close = b["close"]
     return _trades(b, ticker, (close >= close.rolling(high).max()) & labels.above_line(close, line),
                    (close <= close.rolling(low).min()) | (close < labels.line(close, line)), stop)
+
+
+def low_close(data: dict, ticker: str, low: int = 10, high: int = 5, max_days: int = 10,
+              stop: float = 0.08, line: int = labels.LINE) -> pd.DataFrame:
+    """For tickers that snap back: buy the lowest close in `low` days, sell the highest close in `high` days."""
+    b = data[ticker]
+    c = b["close"]
+    return _trades(b, ticker, (c <= c.rolling(low).min()) & labels.above_line(c, line),
+                   c >= c.rolling(high).max(), stop, max_days)
+
+
+def pullback(data: dict, ticker: str, drop: float = 0.03, high: int = 20, exit_high: int = 10,
+             max_days: int = 20, stop: float = 0.06, line: int = labels.LINE) -> pd.DataFrame:
+    """For tickers that snap back: buy a close `drop` under its recent high, sell the next short high."""
+    b = data[ticker]
+    c = b["close"]
+    return _trades(b, ticker, (c <= c.rolling(high).max() * (1 - drop)) & labels.above_line(c, line),
+                   c >= c.rolling(exit_high).max(), stop, max_days)
