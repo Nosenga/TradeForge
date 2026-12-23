@@ -46,6 +46,7 @@ td i{color:#94a3b8;font-style:normal}tbody tr:hover td{background:#1a1a24}
 .bars td{text-align:left!important}.bars td:nth-child(2){width:55%}.bars td:nth-child(3){text-align:right!important}.bars td:nth-child(4){color:#94a3b8;white-space:normal}
 .bars div{position:relative;height:14px}.bars i{position:absolute;top:0;height:14px;background:#3987e5;border-radius:4px;opacity:.55}.bars b{position:absolute;top:-4px;height:22px;width:1px;background:#64748b}
 .bars .picked td:first-child{font-weight:700}.bars .picked i{opacity:1}
+.rules{margin:4px 0 16px}
 .range .track{fill:#1f1f2e}.range .pass{fill:#1d5c3c}.range circle{fill:#f8fafc;stroke:#12121a;stroke-width:2}.range .value{fill:#f8fafc;font-size:15px;font-weight:600}
 """
 

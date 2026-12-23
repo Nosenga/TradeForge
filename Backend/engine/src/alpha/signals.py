@@ -12,7 +12,8 @@ import numpy as np
 import pandas as pd
 
 from alpha import labels
-from pro_strategies import ema
+from alpha import settings as cfg
+from pro_strategies import ema, rsi
 
 
 def trend_switch(data: dict, engine: str, safe: str, line: int = labels.LINE,
@@ -26,3 +27,41 @@ def trend_switch(data: dict, engine: str, safe: str, line: int = labels.LINE,
     slow = ema(close, line) if average == "exponential" else labels.line(close, line)
     price = labels.line(close, fast) if fast else close
     return pd.DataFrame({"hold": np.where(price > slow, engine, safe)}, index=close.index)
+
+
+def _trades(bars: pd.DataFrame, ticker: str, buy, sell, stop: float, max_days: int = None) -> pd.DataFrame:
+    """One trade at a time: in at the open after a buy close, out at the open after a sell close,
+    after `max_days` closes in the trade, or on the day the broker's stop is hit."""
+    opens, lows = bars["open"].tolist(), bars["low"].tolist()
+    buy, sell = buy.tolist(), sell.tolist()
+    hold, ids, first = [], [], None                # first: the bar the open trade was bought on
+    for i in range(len(bars)):
+        sold = False
+        if first is not None:
+            if lows[i] <= opens[first] * (1 - stop):
+                first = None
+            elif sell[i] or (max_days and i - first + 1 >= max_days):
+                first, sold = None, True
+        if first is None and buy[i] and not sold:
+            first = i + 1
+        hold.append(cfg.CASH if first is None else ticker)
+        ids.append(-1 if first is None else first)
+    return pd.DataFrame({"hold": hold, "trade": ids}, index=bars.index)
+
+
+def dip_buy(data: dict, ticker: str, rsi_below: float = 10, exit_average: int = 5, max_days: int = 10,
+            stop: float = 0.08, line: int = labels.LINE) -> pd.DataFrame:
+    """For tickers that snap back: buy a quick drop above the line, sell the bounce."""
+    b = data[ticker]
+    close = b["close"]
+    return _trades(b, ticker, (rsi(close, 2) < rsi_below) & labels.above_line(close, line),
+                   close > close.rolling(exit_average).mean(), stop, max_days)
+
+
+def breakout(data: dict, ticker: str, high: int = 50, low: int = 20, stop: float = 0.10,
+             line: int = labels.LINE) -> pd.DataFrame:
+    """For tickers that keep going: buy a new high above the line, sell a new low or a close below the line."""
+    b = data[ticker]
+    close = b["close"]
+    return _trades(b, ticker, (close >= close.rolling(high).max()) & labels.above_line(close, line),
+                   (close <= close.rolling(low).min()) | (close < labels.line(close, line)), stop)

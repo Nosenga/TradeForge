@@ -72,16 +72,16 @@ def strip(held, colors: dict) -> str:
     return f'<svg viewBox="0 0 {W} 20">{"".join(out)}</svg>' + legend({t: colors[t] for t in dict.fromkeys(values)})
 
 
-def bars(rows, picked=None) -> str:
-    """Horizontal bars for (label, fraction, note) rows, left of zero when negative."""
+def bars(rows, picked=None, show="{:+.1%}".format) -> str:
+    """Horizontal bars for (label, number, note) rows, left of zero when negative."""
     lo, hi = min(0, *(v for _, v, _ in rows)), max(0, *(v for _, v, _ in rows))
     span = (hi - lo) or 1
     out = ['<table class="bars"><tbody>']
     for label, v, note in rows:
         left, width = (min(v, 0) - lo) / span * 100, abs(v) / span * 100
-        out.append(f'<tr title="{html.escape(label)}: {v:+.1%}"{" class=picked" if label == picked else ""}>'
+        out.append(f'<tr title="{html.escape(label)}: {show(v)}"{" class=picked" if label == picked else ""}>'
                    f'<td>{html.escape(label)}</td><td><div><i style="left:{left:.1f}%;width:{width:.1f}%"></i>'
-                   f'<b style="left:{-lo / span * 100:.1f}%"></b></div></td><td>{v:+.1%}</td><td>{html.escape(note)}</td></tr>')
+                   f'<b style="left:{-lo / span * 100:.1f}%"></b></div></td><td>{show(v)}</td><td>{html.escape(note)}</td></tr>')
     return "".join(out) + "</tbody></table>"
 
 
