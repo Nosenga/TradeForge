@@ -1,0 +1,13 @@
+{
+ "statement": "2026-04-29",
+ "pass": "dated",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "The Committee left rates unchanged with nearly identical guidance, and although three dissents against the easing bias and continued high Middle East uncertainty add some caution, these statements do not show a shift clear enough to justify moving away from the core's current USA100 position.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"The Committee left rates unchanged with nearly identical guidance, and although three dissents against the easing bias and continued high Middle East uncertainty add some caution, these statements do not show a shift clear enough to justify moving away from the core's current USA100 position.\"}",
+ "packet_hash": "cd8d6e50ea554eb8e963490f34c87b3d5a3084fb3b2b84ec0fbca92c97ae054b",
+ "saved_at": "2026-12-23T19:19:14+00:00"
+}

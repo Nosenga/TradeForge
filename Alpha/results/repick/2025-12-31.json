@@ -1,0 +1,235 @@
+{
+ "as_of": "2025-12-31",
+ "pick_window": [
+  "2023-01-01",
+  "2024-12-31"
+ ],
+ "recent_year": [
+  "2025-01-01",
+  "2025-12-31"
+ ],
+ "roster": [
+  {
+   "name": "XAUUSD dip-buy",
+   "ticker": "XAUUSD",
+   "family": "DIP-BUY",
+   "enabled": true,
+   "rsi_below": 10,
+   "exit_above_avg_days": 5,
+   "max_days": 10,
+   "stop": 0.08
+  },
+  {
+   "name": "USA500 dip-buy",
+   "ticker": "USA500",
+   "family": "DIP-BUY",
+   "enabled": true,
+   "rsi_below": 10,
+   "exit_above_avg_days": 5,
+   "max_days": 10,
+   "stop": 0.08
+  }
+ ],
+ "candidates": [
+  {
+   "name": "USA500 dip-buy",
+   "result": "picked",
+   "pick_window_return": 0.07946035642672178,
+   "pick_window_trades": 24,
+   "recent_return": 0.03768391765192303,
+   "recent_return_per_drawdown": 0.7567694494150646
+  },
+  {
+   "name": "USA100 dip-buy",
+   "result": "passed, not picked",
+   "pick_window_return": 0.07748930052051417,
+   "pick_window_trades": 20,
+   "recent_return": 0.005340934748758519,
+   "recent_return_per_drawdown": 0.06279332913134743
+  },
+  {
+   "name": "USA30 dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.0018404740260098418,
+   "pick_window_trades": 25,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "UK100 breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.0019091345470247933,
+   "pick_window_trades": 5,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "JP225 dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.04657927964239539,
+   "pick_window_trades": 17,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "FRA40 dip-buy",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.018514923889353163,
+   "pick_window_trades": 16,
+   "recent_return": -0.06957606939414185,
+   "recent_return_per_drawdown": -0.623647072012694
+  },
+  {
+   "name": "XLK dip-buy",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.1937313482268168,
+   "pick_window_trades": 20,
+   "recent_return": -0.004348619998493675,
+   "recent_return_per_drawdown": -0.038589320329870384
+  },
+  {
+   "name": "XLF dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.08071460026134725,
+   "pick_window_trades": 15,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLF breakout",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.08394750249418448,
+   "pick_window_trades": 8,
+   "recent_return": -0.04060079019777518,
+   "recent_return_per_drawdown": -0.5711688243330139
+  },
+  {
+   "name": "XLE dip-buy",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.12188056844080186,
+   "pick_window_trades": 17,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLE breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.045530305223596024,
+   "pick_window_trades": 4,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLV dip-buy",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.013348391583480668,
+   "pick_window_trades": 20,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLV breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.014943115682752639,
+   "pick_window_trades": 6,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLY dip-buy",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.08092828873430458,
+   "pick_window_trades": 17,
+   "recent_return": -0.0019881285511192948,
+   "recent_return_per_drawdown": -0.015514930057011309
+  },
+  {
+   "name": "XLY breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.09670225419195577,
+   "pick_window_trades": 7,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLP dip-buy",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.08808620432499581,
+   "pick_window_trades": 13,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLB breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.016875179931644446,
+   "pick_window_trades": 5,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "US10YR breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.026978371291628167,
+   "pick_window_trades": 5,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "EUBUND breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.029955015378553385,
+   "pick_window_trades": 6,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XAUUSD dip-buy",
+   "result": "picked",
+   "pick_window_return": 0.03338824452183475,
+   "pick_window_trades": 18,
+   "recent_return": 0.09081527937244904,
+   "recent_return_per_drawdown": 4.9964292060863995
+  },
+  {
+   "name": "COPPER breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.05578585081944276,
+   "pick_window_trades": 7,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USOIL breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.17424868892636924,
+   "pick_window_trades": 9,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "UKOIL breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.049380332023139184,
+   "pick_window_trades": 4,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USDJPY breakout",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.005610065726876279,
+   "pick_window_trades": 8,
+   "recent_return": -0.029905131309354904,
+   "recent_return_per_drawdown": -0.5015431207404469
+  },
+  {
+   "name": "USDCHF breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.006721662934613737,
+   "pick_window_trades": 6,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  }
+ ]
+}

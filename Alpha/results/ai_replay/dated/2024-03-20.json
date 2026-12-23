@@ -1,0 +1,13 @@
+{
+ "statement": "2024-03-20",
+ "pass": "dated",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "The March statement's policy language and vote are unchanged from January's, keeping the same rate range, the same need for greater confidence on inflation before cutting and the same balance-sheet runoff, so it gives no new reason to move away from USA100.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"The March statement's policy language and vote are unchanged from January's, keeping the same rate range, the same need for greater confidence on inflation before cutting and the same balance-sheet runoff, so it gives no new reason to move away from USA100.\"}",
+ "packet_hash": "8e0d8af8bc62e9e4612ed8d1bb0220df4c8def24865c169910fb6cfb6c133c49",
+ "saved_at": "2026-12-23T19:19:14+00:00"
+}

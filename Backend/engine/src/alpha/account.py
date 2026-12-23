@@ -20,7 +20,7 @@ import pandas as pd
 
 from alpha import backtest, labels, prices, system, vix
 from alpha import settings as cfg
-from alpha.signals import fear_jump, trend_switch
+from alpha.signals import called_core, fear_jump, trend_switch
 
 DRIFT = 0.05
 
@@ -56,8 +56,59 @@ def active(sys: dict) -> list:
     return [x for x in sys.get("sleeves") or [] if x["enabled"]]
 
 
-def run(sys: dict = None, start=None, end=None, data: dict = None, **changes) -> Result:
-    """Backtest system.yaml (or `sys`), with any top-level setting changed by keyword."""
+def while_picked(plan: pd.DataFrame, name: str, rosters: dict) -> pd.DataFrame:
+    """A sleeve's plan, only while it is on the roster. {close it was decided at: names}.
+
+    Dropped: the trade ends. Added: a trade that is already running is left alone, and the
+    sleeve waits for its next entry. Kept: nothing changes.
+    """
+    dates = pd.Series({pd.Timestamp(d): name in names for d, names in rosters.items()}).sort_index()
+    on = dates.reindex(plan.index.union(dates.index)).astype(float).ffill().reindex(plan.index).fillna(0) == 1
+    ids, began, stale, was = plan["trade"].tolist(), None, None, False
+    out = plan.copy()
+    hold, trade = plan["hold"].tolist(), list(ids)
+    for i, active_now in enumerate(on):
+        if i and ids[i] != ids[i - 1]:
+            began = i
+        if active_now and not was:
+            stale = ids[i] if began != i else None
+        was = active_now
+        if not active_now or (stale is not None and ids[i] == stale):
+            hold[i], trade[i] = cfg.CASH, -1
+        elif ids[i] != stale:
+            stale = None
+    out["hold"], out["trade"] = hold, trade
+    return out
+
+
+def guarded(signal, params: dict, data: dict, extra: dict = None) -> pd.DataFrame:
+    """A signal's plan, after it has passed the look-ahead guard."""
+    d = {params[k]: data[params[k]] for k in ("engine", "safe", "ticker") if params.get(k, cfg.CASH) != cfg.CASH}
+    d |= extra or {}
+    backtest.guard_once(signal, d, params)
+    return signal(d, **params)
+
+
+def core_plan(sys: dict, data: dict, calls=None, end=None) -> pd.DataFrame:
+    """What the core wants to hold at every close, with the market filter and any AI calls."""
+    core, extra = sys["core"], {}
+    params = {"engine": core["engine"], "safe": core["safe"], "line": core["line_days"]}
+    if sys.get("filter"):
+        extra["VIX"] = vix.load(end)
+    if calls is not None:
+        return guarded(called_core, {**params, "filter": sys.get("filter")}, data, {**extra, "CALLS": calls[["action", "days"]].loc[:end]})
+    if extra:
+        return guarded(fear_jump, {**params, **sys["filter"]}, data, extra)
+    return guarded(trend_switch, params, data)
+
+
+def run(sys: dict = None, start=None, end=None, data: dict = None, rosters: dict = None, calls=None,
+        **changes) -> Result:
+    """Backtest system.yaml (or `sys`), with any top-level setting changed by keyword.
+
+    rosters: {date: sleeve names} when the sleeves change over time. `sys` lists every sleeve ever on it.
+    calls: an AI's calls for the core (action and days by statement date).
+    """
     backtest.require_checked()
     sys = {**(sys or system.load()), **changes}
     s = cfg.load()
@@ -66,20 +117,11 @@ def run(sys: dict = None, start=None, end=None, data: dict = None, **changes) ->
     inst = cfg.instruments()
     swaps = {t: inst[t]["swap_per_year"] for t in tickers(sys)}
 
-    def plan(signal, params, extra=None):
-        d = {params[k]: data[params[k]] for k in ("engine", "safe", "ticker") if params.get(k, cfg.CASH) != cfg.CASH}
-        d |= extra or {}
-        backtest.guard_once(signal, d, params)
-        return signal(d, **params)
-
-    core = sys["core"]
-    params = {"engine": core["engine"], "safe": core["safe"], "line": core["line_days"]}
-    if sys.get("filter"):
-        plans = {"core": plan(fear_jump, {**params, **sys["filter"]}, {"VIX": vix.load(end)})}
-    else:
-        plans = {"core": plan(trend_switch, params)}
+    plans = {"core": core_plan(sys, data, calls, end)}
     for x in active(sys):
-        plans[x["name"]] = plan(*system.signal_of(x))
+        plans[x["name"]] = guarded(*system.signal_of(x), data)
+        if rosters:
+            plans[x["name"]] = while_picked(plans[x["name"]], x["name"], rosters)
     return simulate(sys, plans, data, start, end, swaps, s.start_money)
 
 
@@ -102,7 +144,7 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
         p = plans[x["name"]]
         wild = labels.wild_days(data[x["ticker"]]["close"], labels.MARKET_BARS)
         sleeves[x["name"]] = (x, known(p["hold"]), known(p["trade"]), known(wild))
-    core_plan = plans["core"]["hold"].tolist()
+    core_holds = plans["core"]["hold"].tolist()
 
     first, last = days.searchsorted(pd.Timestamp(start)), days.searchsorted(pd.Timestamp(end), "right") - 1
     if first > last or first < 1:
@@ -152,7 +194,7 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
                 buys.append(Position(name, x["ticker"], i, price, share, level=price * (1 - x["stop"])))
                 entered[name] = ids[i - 1]
         open_.update({p.name: p for p in buys})
-        want = core_plan[i - 1]
+        want = core_holds[i - 1]
         if core and want != core.ticker:
             finish(core, i, px[core.ticker][0][i], "signal")
             core = None

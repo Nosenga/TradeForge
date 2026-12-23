@@ -1,0 +1,169 @@
+{
+ "as_of": "2024-06-28",
+ "pick_window": [
+  "2021-06-29",
+  "2023-06-28"
+ ],
+ "recent_year": [
+  "2023-06-29",
+  "2024-06-28"
+ ],
+ "roster": [
+  {
+   "name": "XLK breakout",
+   "ticker": "XLK",
+   "family": "BREAKOUT",
+   "enabled": true,
+   "high_days": 50,
+   "low_days": 20,
+   "stop": 0.1
+  },
+  {
+   "name": "USDJPY breakout",
+   "ticker": "USDJPY",
+   "family": "BREAKOUT",
+   "enabled": true,
+   "high_days": 50,
+   "low_days": 20,
+   "stop": 0.1
+  }
+ ],
+ "candidates": [
+  {
+   "name": "USA100 dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.00037674979530244457,
+   "pick_window_trades": 12,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USA30 dip-buy",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.10757454045566406,
+   "pick_window_trades": 19,
+   "recent_return": -0.02621145102415756,
+   "recent_return_per_drawdown": -0.40599352310816395
+  },
+  {
+   "name": "GER40 breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.049021544683729434,
+   "pick_window_trades": 5,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLK dip-buy",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.0015511141316497667,
+   "pick_window_trades": 12,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLK breakout",
+   "result": "picked",
+   "pick_window_return": 0.13103870974645826,
+   "pick_window_trades": 6,
+   "recent_return": 0.10161353560169273,
+   "recent_return_per_drawdown": 1.7982442141872432
+  },
+  {
+   "name": "XLF dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.006207916070437358,
+   "pick_window_trades": 14,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLE breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.12076761079969822,
+   "pick_window_trades": 6,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLY dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.05375982820723069,
+   "pick_window_trades": 12,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "XLY breakout",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.004670414539302836,
+   "pick_window_trades": 6,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "PLATINUM dip-buy",
+   "result": "stopped at enough trades",
+   "pick_window_return": 0.03237410274332242,
+   "pick_window_trades": 9,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "COPPER dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.021850357792555508,
+   "pick_window_trades": 13,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USOIL dip-buy",
+   "result": "stopped at enough trades",
+   "pick_window_return": 0.03234625684615944,
+   "pick_window_trades": 9,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USOIL breakout",
+   "result": "stopped at enough trades",
+   "pick_window_return": 0.3587052217798581,
+   "pick_window_trades": 3,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "UKOIL dip-buy",
+   "result": "stopped at neighbors",
+   "pick_window_return": 0.05408703515718383,
+   "pick_window_trades": 12,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "UKOIL breakout",
+   "result": "stopped at recent year",
+   "pick_window_return": 0.16762641226666353,
+   "pick_window_trades": 4,
+   "recent_return": -0.049380332023139184,
+   "recent_return_per_drawdown": -0.3335171894074286
+  },
+  {
+   "name": "EURUSD breakout",
+   "result": "stopped at profitable",
+   "pick_window_return": -0.024602543382754694,
+   "pick_window_trades": 4,
+   "recent_return": null,
+   "recent_return_per_drawdown": null
+  },
+  {
+   "name": "USDJPY breakout",
+   "result": "picked",
+   "pick_window_return": 0.1762152335527687,
+   "pick_window_trades": 9,
+   "recent_return": 0.008189210143522363,
+   "recent_return_per_drawdown": 0.18155077874837156
+  }
+ ]
+}

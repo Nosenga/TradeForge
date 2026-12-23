@@ -18,11 +18,12 @@ def _ticks(lo, hi, n=4):
         t += step
 
 
-def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H, bands=()) -> str:
+def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H, bands=(), marks=()) -> str:
     """{name: pd.Series by date} on one axis, with a crosshair that shows every value.
 
     unit "$" or "%". shade: (first day, label) shades the chart from that day on.
     bands: (first day, last day) pairs to shade.
+    marks: (day, color, note) dots on the first line.
     """
     first = next(iter(series.values()))
     days = first.index
@@ -50,6 +51,10 @@ def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H, bands
     for name, v in series.items():
         pts = " ".join(f"{x(i):.1f},{y(p):.1f}" for i, p in enumerate(v))
         out.append(f'<polyline points="{pts}" stroke="{colors[name]}"/>')
+    for day, color, note in marks:
+        i = min(days.searchsorted(day), len(days) - 1)
+        out.append(f'<circle cx="{x(i):.1f}" cy="{y(first.iloc[i]):.1f}" r="5" fill="{color}" stroke="#12121a" stroke-width="2">'
+                   f'<title>{html.escape(note)}</title></circle>')
     data = {"days": [f"{d:%d %b %Y}" for d in days], "left": LEFT, "right": W - RIGHT, "w": W, "unit": unit,
             "series": {n: [round(float(p), 0 if unit == "$" else 1) for p in v] for n, v in series.items()}}
     return (f'<div class="chart" data-chart="{html.escape(json.dumps(data, separators=(",", ":")))}">'

@@ -1,0 +1,13 @@
+{
+ "statement": "2023-06-14",
+ "pass": "dated",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "The Committee paused at 5 to 5-1/4 percent to assess more information while keeping its sound-banking and inflation-risk language and leaving further firming open, which signals no sharp enough shift to move the core out of USA100.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"The Committee paused at 5 to 5-1/4 percent to assess more information while keeping its sound-banking and inflation-risk language and leaving further firming open, which signals no sharp enough shift to move the core out of USA100.\"}",
+ "packet_hash": "7f1c257e8232763e64ef601a37f48ad8fe09d483fb5430d53b9b6434c0055473",
+ "saved_at": "2026-12-23T19:18:53+00:00"
+}

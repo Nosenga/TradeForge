@@ -12,6 +12,7 @@ Tickers already in the file are never downloaded again, so results don't change.
 
 import argparse
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from alpha import settings as cfg
 
 COLUMNS = ["date", "ticker", "open", "high", "low", "close", "spread"]
 JUMP = 0.20
+LIVE = cfg.HOME / "data" / "live_prices.csv"
 
 
 def load(path=None) -> pd.DataFrame:
@@ -127,6 +129,19 @@ def from_mt5(ticker: str, broker: str, s: cfg.Settings):
     d["spread"] = d["spread"] * info.point
     return (d.set_index("date")[["open", "high", "low", "close", "spread"]],
             swap_per_year(info, tick.bid if tick and tick.bid else float(d["close"].iloc[-1])))
+
+
+def live(tickers, until: str) -> dict:
+    """Bars from the data start through `until`, fresh from MT5 and saved to Alpha/data/live_prices.csv."""
+    s, inst = replace(cfg.load(), data_end=until), cfg.instruments()
+    # HFM's day is New York time + 7 hours; a day that hasn't closed yet is left out
+    today = (pd.Timestamp.now("America/New_York").tz_localize(None) + pd.Timedelta(hours=7)).normalize()
+    parts = []
+    for t in tickers:
+        d = clean(from_mt5(t, inst[t]["broker"], s)[0], s, inst[t]["type"] == "crypto")
+        parts.append(d[d.index < today].reset_index().assign(ticker=t)[COLUMNS])
+    pd.concat(parts).to_csv(LIVE, index=False, date_format="%Y-%m-%d", float_format="%.10g")
+    return bars(tickers, LIVE)
 
 
 def main(argv=None):

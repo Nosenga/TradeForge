@@ -1,0 +1,13 @@
+{
+ "statement": "2026-04-29",
+ "pass": "hidden",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "The rate was kept unchanged with the easing bias and data-dependent guidance intact, and although higher uncertainty and the three dissents against that bias point to a somewhat more divided and less dovish committee, this is not a clear enough shift to justify leaving USA100.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"The rate was kept unchanged with the easing bias and data-dependent guidance intact, and although higher uncertainty and the three dissents against that bias point to a somewhat more divided and less dovish committee, this is not a clear enough shift to justify leaving USA100.\"}",
+ "packet_hash": "41d1097024398476d63e6961f25ed3be33f867c15eb3552628634d3610d11f4f",
+ "saved_at": "2026-12-23T19:19:14+00:00"
+}

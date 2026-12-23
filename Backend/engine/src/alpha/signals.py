@@ -102,3 +102,24 @@ def fear_jump(data: dict, engine: str, safe: str, line: int = labels.LINE, hold:
     plan["filter"] = jump.rolling(days, min_periods=1).max() > 0
     plan.loc[plan["filter"], "hold"] = hold
     return plan
+
+
+def called_core(data: dict, engine: str, safe: str, line: int = labels.LINE, filter: dict = None) -> pd.DataFrame:
+    """The core with an AI's saved calls on top. `data["CALLS"]` has one row per statement: action, days.
+
+    A call for a statement released on day d is traded at the next open and lasts its number of days.
+    A newer call ends an older one, and hold changes nothing. The market filter comes first: while
+    it is on, the core stays in what the filter says.
+    """
+    bars = {t: b for t, b in data.items() if t != "CALLS"}
+    plan = fear_jump(bars, engine, safe, line, **filter) if filter else trend_switch(bars, engine, safe, line)
+    calls = data["CALLS"]
+    said = [None] * len(plan)
+    for day, action, days in zip(calls.index, calls["action"], calls["days"]):
+        i = plan.index.searchsorted(day, side="right") - 1        # the last close known on the day of the statement
+        if i >= 0:
+            said[i:] = [action if k < days else None for k in range(len(plan) - i)]
+    plan["call"] = pd.Series(said, index=plan.index, dtype=object).fillna("")
+    use = (plan["call"] != "") & (~plan["filter"] if filter else True)
+    plan.loc[use, "hold"] = plan["call"][use]
+    return plan
