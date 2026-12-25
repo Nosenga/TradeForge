@@ -123,3 +123,28 @@ def called_core(data: dict, engine: str, safe: str, line: int = labels.LINE, fil
     use = (plan["call"] != "") & (~plan["filter"] if filter else True)
     plan.loc[use, "hold"] = plan["call"][use]
     return plan
+
+
+def live_call(calls: list, days, session):
+    """The saved AI call that covers the core on `session`, or None. For the bot.
+
+    calls: dicts with saved_at (New York time), action and days. days: the trading days so far.
+    A call covers the sessions from the first open after it was saved, for its number of days.
+    A newer call replaces an older one, and a hold changes nothing. HFM's session for a date opens
+    at 18:00 New York time the evening before.
+    """
+    session = pd.Timestamp(session)
+    days = [d for d in pd.DatetimeIndex(days) if d < session] + [session]
+    opens = pd.DatetimeIndex(days) - pd.Timedelta(hours=6)
+    active = None
+    for c in sorted(calls, key=lambda c: new_york(c["saved_at"])):
+        first = opens.searchsorted(new_york(c["saved_at"]), side="right")
+        if first < len(days):
+            active = c if c["action"] != "hold" and len(days) - 1 < first + c["days"] else None
+    return active
+
+
+def new_york(time) -> pd.Timestamp:
+    """A saved time as New York clock time, whether or not it was written with its offset."""
+    t = pd.Timestamp(time)
+    return t.tz_convert("America/New_York").tz_localize(None) if t.tzinfo else t

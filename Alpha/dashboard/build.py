@@ -80,7 +80,7 @@ def build() -> Path:
     (sections / "99_settings.html").write_text(settings(), encoding="utf-8", newline="\n")
     body = "\n".join(f.read_text(encoding="utf-8") for f in sorted(sections.glob("*.html")))
     top = (f'<header><h1>TradeForge ALPHA system</h1><p class="sub">Built {date.today():%d %B %Y}. '
-           "HFM demo, research stage: nothing on this page is trading.</p></header>")
+           "HFM demo account only: no real money.</p></header>")
     out = HERE / "index.html"
     out.write_text('<!doctype html><html lang="en"><head><meta charset="utf-8">'
                    '<meta name="viewport" content="width=device-width,initial-scale=1">'

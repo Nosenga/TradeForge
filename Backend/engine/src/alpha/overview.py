@@ -7,7 +7,6 @@ Run it after system.yaml changes. Writes the 00_overview section and Alpha/resul
 """
 
 import html
-import runpy
 
 import pandas as pd
 
@@ -99,8 +98,9 @@ def refresh():
 
 
 def main():
+    from alpha import live_page
     refresh()
-    runpy.run_path(str(cfg.HOME / "dashboard" / "build.py"), run_name="__main__")
+    live_page.refresh()
 
 
 if __name__ == "__main__":

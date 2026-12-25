@@ -41,6 +41,9 @@ class Gates:
     short_hold: float = 10       # other rules: 15 trades if they hold this many days or less on average, else 6
     min_profit_factor: float = 1.3
     max_drawdown_ratio: float = 2.0
+    costs: dict = field(default_factory=dict)       # {ticker: cost per fill} when my settings' cost is too low for it
+    swaps: dict = None           # {ticker: overnight rate} when it isn't in instruments.json
+    bars_per_year: int = labels.MARKET_BARS
 
     def enough(self, family: Family, report) -> bool:
         least = self.min_trades.get(family.name)
@@ -49,21 +52,22 @@ class Gates:
         return report["trades"] >= least
 
 
-def test(ticker, family: Family, bars, window, change=None) -> backtest.Result:
+def test(ticker, family: Family, bars, window, g: Gates, change=None) -> backtest.Result:
     """One sleeve on its own money. `bars` is {ticker: daily bars}."""
     params = {"ticker": ticker, **family.settings, **(change or {})}
-    return backtest.run(family.signal, bars, *window, params, stop=params["stop"])
+    return backtest.run(family.signal, bars, *window, params, stop=params["stop"], cost=g.costs.get(ticker),
+                        swaps=g.swaps, bars_per_year=g.bars_per_year)
 
 
 def screen(ticker, family: Family, ticker_labels, bars, g: Gates) -> dict:
     """Every gate before the locked test. `stopped_at` is None when all of them passed."""
     bars = {ticker: bars[ticker].loc[:g.train[1]]}
-    result = test(ticker, family, bars, g.train)
+    result = test(ticker, family, bars, g.train, g)
     r = result.report
     row = {"ticker": ticker, "family": family.name, "rule": family, "train": result, "neighbors": None, "locked": None}
 
     def neighbors_ok():
-        row["neighbors"] = [test(ticker, family, bars, g.train, n).report["total_return"] for n in family.neighbors]
+        row["neighbors"] = [test(ticker, family, bars, g.train, g, n).report["total_return"] for n in family.neighbors]
         return min(row["neighbors"]) > 0
 
     checks = {
@@ -82,7 +86,7 @@ def locked_test(row, bars, g: Gates) -> dict:
     if row["stopped_at"] is not None or row["locked"] is not None:
         raise ValueError(f"{row['ticker']} {row['family']}: the locked test runs once, after every other gate")
     ticker = row["ticker"]
-    row["locked"] = test(ticker, row["rule"], {ticker: bars[ticker].loc[:g.locked[1]]}, g.locked)
+    row["locked"] = test(ticker, row["rule"], {ticker: bars[ticker].loc[:g.locked[1]]}, g.locked, g)
     r = row["locked"].report
     deepest = g.max_drawdown_ratio * row["train"].report["max_drawdown"]
     row["stopped_at"] = PASSED if r["total_return"] > 0 and r["max_drawdown"] >= deepest else "locked test"

@@ -73,12 +73,21 @@ def lab(monkeypatch):
     def use(normal, neighbor=None, locked=None):
         seen = []
 
-        def test(ticker, family, b, window, change=None):
+        def test(ticker, family, b, window, g, change=None):
             seen.append(b[ticker].index[-1])
             return locked if window == S.locked else (neighbor or normal) if change else normal
         monkeypatch.setattr(gates, "test", test)
         return seen
     return use
+
+
+def test_a_ticker_can_have_its_own_costs(monkeypatch):
+    asked = []
+    monkeypatch.setattr(gates.backtest, "run", lambda *a, **k: asked.append(k))
+    f = gates.FAMILIES["breakout"]
+    for g in (G, gates.Gates(S.train, S.locked, costs={"T": 0.006}, swaps={"T": -0.1}, bars_per_year=365)):
+        gates.test("T", f, {}, S.train, g)
+    assert [(k["cost"], k["swaps"], k["bars_per_year"]) for k in asked] == [(None, None, 252), (0.006, {"T": -0.1}, 365)]
 
 
 @pytest.mark.parametrize("label,normal,neighbor,stop", [

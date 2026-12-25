@@ -89,12 +89,15 @@ def guarded(signal, params: dict, data: dict, extra: dict = None) -> pd.DataFram
     return signal(d, **params)
 
 
-def core_plan(sys: dict, data: dict, calls=None, end=None) -> pd.DataFrame:
-    """What the core wants to hold at every close, with the market filter and any AI calls."""
+def core_plan(sys: dict, data: dict, calls=None, end=None, fear=None) -> pd.DataFrame:
+    """What the core wants to hold at every close, with the market filter and any AI calls.
+
+    fear: the VIX values to use instead of the research file, for the bot.
+    """
     core, extra = sys["core"], {}
     params = {"engine": core["engine"], "safe": core["safe"], "line": core["line_days"]}
     if sys.get("filter"):
-        extra["VIX"] = vix.load(end)
+        extra["VIX"] = vix.load(end) if fear is None else fear
     if calls is not None:
         return guarded(called_core, {**params, "filter": sys.get("filter")}, data, {**extra, "CALLS": calls[["action", "days"]].loc[:end]})
     if extra:

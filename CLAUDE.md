@@ -26,7 +26,8 @@ The course's prompts name folders from an empty project. In TradeForge they mean
 - `tests/` is `Backend/engine/src/test_alpha_*.py`, next to the other tests.
 - `data/`, `results/`, `reports/`, `config/`, `logs/`, `calls/` and `dashboard/` are inside `Alpha/`.
 - `data/prices.parquet` is `Alpha/data/prices.csv`, and `data/live_prices.parquet` is `Alpha/data/live_prices.csv`. CSV needs no extra package.
-- Alpaca is the HFM MT5 demo account, through `mt5_executor.py` and `risk_guard.py`.
+- Alpaca is the HFM MT5 demo account, through `mt5_executor.py` and `risk_guard.py`. The bot (`alpha/bot.py`) uses the same demo account and `MT5_` login in `.env` as the rest of TradeForge. It knows its own trades by their magic number and leaves all others alone.
+- The opening auction is a market order just after HFM's session opens at 18:00 New York time, and the evening run is 01:05 to 07:00 on HFM's clock (New York time + 7 hours). A stop order is the stop attached to the MT5 position.
 - `.env` is `Backend/engine/.env`, and `.env.example` is next to it.
 
 ## Data
