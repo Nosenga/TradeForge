@@ -41,6 +41,9 @@ class Pretend:
     def stopped(self, ticket):
         return self.stops_hit.get(ticket)
 
+    def deals(self, since):
+        return []
+
     def spec(self, ticker):
         return SPECS[ticker]
 
@@ -257,7 +260,7 @@ def test_the_real_run_trades_once_and_a_dry_run_changes_nothing(home):
     out = bot.dry_run(say=said.append)
     assert out["orders"][0]["ticker"] == "XAUUSD" and not home.sent and not list(home.folder.iterdir())
     assert bot.real_run() == 0 and [o["ticker"] for o in home.sent] == ["XAUUSD"]
-    assert {f.name for f in home.folder.iterdir()} == {"state.json", "orders.csv", "runs.csv", "last_run.json", "rules.jsonl"}
+    assert {f.name for f in home.folder.iterdir()} == {"state.json", "seen_prices.csv", "orders.csv", "runs.csv", "last_run.json", "rules.jsonl"}
     assert bot.real_run() == 0 and len(home.sent) == 1 and len(pd.read_csv(home.folder / "runs.csv")) == 2
 
 
@@ -466,7 +469,33 @@ def test_live_vix_falls_back_and_refuses_a_missing_day(tmp_path, monkeypatch):
              vix.CBOE: "DATE,OPEN,HIGH,LOW,CLOSE\n12/10/2026,1,1,1,18.5\n12/11/2026,1,1,1,19.5\n"}
     monkeypatch.setattr(vix, "LIVE", tmp_path / "v.csv")
     monkeypatch.setattr(vix.requests, "get", lambda url, timeout: types.SimpleNamespace(text=pages[url], raise_for_status=lambda: None))
-    assert vix.live("2026-12-10")["vix"].tolist() == [17.1]          # a holiday: listed without a value
+    assert vix.live("2026-12-10")["vix"].tolist() == [18.5]          # FRED lists the day without a value, CBOE has it
     assert vix.live("2026-12-11")["vix"].tolist() == [18.5, 19.5]    # FRED is late
     with pytest.raises(RuntimeError, match="no VIX for 2026-12-14"):
         vix.live("2026-12-14")
+
+
+@pytest.mark.parametrize("need, before", [("2026-12-25", "2026-12-24"), ("2027-01-01", "2026-12-31"), ("2027-03-26", "2027-03-25")])
+@pytest.mark.parametrize("listed", ["", "{need},.\n"])
+def test_a_day_that_never_gets_a_vix_needs_the_day_before(tmp_path, monkeypatch, need, before, listed):
+    page = {"text": f"observation_date,VIXCLS\n2026-12-23,16.0\n{before},17.5\n" + listed.format(need=need)}
+    monkeypatch.setattr(vix, "LIVE", tmp_path / "v.csv")
+    monkeypatch.setattr(vix.requests, "get", lambda url, timeout: types.SimpleNamespace(**page, raise_for_status=lambda: None))
+    assert vix.live(need)["vix"].tolist() == [16.0, 17.5]
+    page["text"] = "observation_date,VIXCLS\n2026-12-23,16.0\n"                 # the day before is late too, so it still stops
+    with pytest.raises(RuntimeError, match=f"no VIX for {before}"):
+        vix.live(need)
+
+
+def test_on_other_us_holidays_the_vix_is_needed(tmp_path, monkeypatch):
+    text = "observation_date,VIXCLS\n2026-11-25,16.0\n2026-11-26,.\n"          # Thanksgiving has a value every year since 2022
+    monkeypatch.setattr(vix.requests, "get", lambda url, timeout: types.SimpleNamespace(text=text, raise_for_status=lambda: None))
+    with pytest.raises(RuntimeError, match="no VIX for 2026-11-26"):
+        vix.live("2026-11-26")
+
+
+@needs_prices
+def test_the_days_without_a_vix_match_its_history():
+    days = pd.bdate_range("2022-06-01", cfg.load().data_end)
+    missing = days.difference(vix.load().index)
+    assert list(missing) == [d for d in days if vix.last_with_value(d) != d]

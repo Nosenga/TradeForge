@@ -13,6 +13,7 @@ import io
 
 import pandas as pd
 import requests
+from pandas.tseries.holiday import AbstractHolidayCalendar, GoodFriday, Holiday, nearest_workday, sunday_to_monday
 
 from alpha import settings as cfg
 
@@ -21,6 +22,21 @@ LIVE = cfg.HOME / "data" / "live_vix.csv"
 URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS"
 CBOE = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 FIRST = "2019-01-01"          # more than a year before the first price, for the one-year median
+
+
+class NoVix(AbstractHolidayCalendar):
+    """The weekdays without a VIX. Since June 2022 it has a value on every other US holiday, such as Thanksgiving."""
+    rules = [Holiday("New Year", month=1, day=1, observance=sunday_to_monday), GoodFriday,
+             Holiday("Christmas", month=12, day=25, observance=nearest_workday)]
+
+
+def last_with_value(day) -> pd.Timestamp:
+    """`day`, or the last weekday before it when the VIX has no value on `day`."""
+    day = pd.Timestamp(day)
+    closed = NoVix().holidays(day - pd.Timedelta(days=14), day)
+    while day in closed or day.dayofweek > 4:
+        day -= pd.Timedelta(days=1)
+    return day
 
 
 def download(until: str) -> pd.DataFrame:
@@ -35,8 +51,10 @@ def download(until: str) -> pd.DataFrame:
 def live(need: str) -> pd.DataFrame:
     """Every value up to `need`, fresh from FRED, or from CBOE when FRED is late.
 
-    FRED lists US holidays without a value, so a missing row means that day isn't published yet.
+    After Christmas, New Year's Day and Good Friday it needs the value of the day before, because those days never get one.
+    On any other day a missing or empty value means that the data is late or broken, and the bot has to stop.
     """
+    wanted = last_with_value(need)
     failed = []
     for name, url in (("FRED", URL), ("CBOE", CBOE)):
         try:
@@ -45,15 +63,16 @@ def live(need: str) -> pd.DataFrame:
             d = pd.read_csv(io.StringIO(text.text), na_values=".").iloc[:, [0, -1]]
             d.columns = ["date", "vix"]
             d["date"] = pd.to_datetime(d["date"])
-            if not (d["date"] == pd.Timestamp(need)).any():
-                raise ValueError(f"no row for {need} yet")
+            d = d.dropna()
+            if not (d["date"] == wanted).any():
+                raise ValueError(f"no value for {wanted:%Y-%m-%d} yet")
         except (requests.RequestException, ValueError, IndexError) as e:
             failed.append(f"{name}: {type(e).__name__} {str(e)[:100]}")
             continue
-        d = d[d["date"].between(FIRST, need)].dropna()
+        d = d[d["date"].between(FIRST, need)]
         d.to_csv(LIVE, index=False, lineterminator="\n")
         return d.set_index("date")
-    raise RuntimeError(f"no VIX for {need} ({'; '.join(failed)})")
+    raise RuntimeError(f"no VIX for {wanted:%Y-%m-%d} ({'; '.join(failed)})")
 
 
 def load(until: str = None) -> pd.DataFrame:

@@ -1,6 +1,7 @@
-prompt,name,passed,stopped_at,train_return_per_drawdown,train_without,train_return_per_year,train_max_drawdown,locked_return_per_year,locked_max_drawdown,rule
-5B,fear jump,yes,passed,0.462838,0.28721,0.117612,-0.254112,0.0214241,-0.215575,"When the VIX goes from not high to high, the core holds CASH for 5 trading days from the next open. High means above the median of its values in the 365 calendar days before, and a value counts from the first trading day after its date. If it turns high again while the filter is on, the 5 days start over. Otherwise the core holds USA100 above its 200-day line and XAUUSD below it. Sleeves aren't affected."
-crypto,BTCUSD dip-buy,no,profit factor,0.036405,,0.00974667,-0.267729,,,Prompt 4's dip-buy on BTCUSD with HFM's crypto costs
-crypto,BTCUSD breakout,no,locked test,1.78056,,0.372022,-0.208935,-0.114368,-0.272809,Prompt 4's breakout on BTCUSD with HFM's crypto costs
-crypto,SOLUSD dip-buy,no,fits,-0.387864,,-0.213192,-0.549655,,,Prompt 4's dip-buy on SOLUSD with HFM's crypto costs
-crypto,SOLUSD breakout,no,locked test,1.12192,,0.44554,-0.397124,-0.128467,-0.340281,Prompt 4's breakout on SOLUSD with HFM's crypto costs
+prompt,name,passed,stopped_at,train_return_per_drawdown,train_without,train_return_per_year,train_max_drawdown,locked_return_per_year,locked_max_drawdown,rule,sleeves
+5B,fear jump,yes,passed,0.462838,0.28721,0.117612,-0.254112,0.0214241,-0.215575,"When the VIX goes from not high to high, the core holds CASH for 5 trading days from the next open. High means above the median of its values in the 365 calendar days before, and a value counts from the first trading day after its date. If it turns high again while the filter is on, the 5 days start over. Otherwise the core holds USA100 above its 200-day line and XAUUSD below it. Sleeves aren't affected.",
+crypto,BTCUSD dip-buy,no,profit factor,0.036405,,0.00974667,-0.267729,,,Prompt 4's dip-buy on BTCUSD with HFM's crypto costs,
+crypto,BTCUSD breakout,no,locked test,1.78056,,0.372022,-0.208935,-0.114368,-0.272809,Prompt 4's breakout on BTCUSD with HFM's crypto costs,
+crypto,SOLUSD dip-buy,no,fits,-0.387864,,-0.213192,-0.549655,,,Prompt 4's dip-buy on SOLUSD with HFM's crypto costs,
+crypto,SOLUSD breakout,no,locked test,1.12192,,0.44554,-0.397124,-0.128467,-0.340281,Prompt 4's breakout on SOLUSD with HFM's crypto costs,
+focus,BTCUSD trend hold,yes,passed,0.513609,,0.252369,-0.491365,0.0624263,-0.241571,"Hold BTCUSD from the next open after a close above its 50-day average, and cash from the next open after a close at or below it. No stop.","[{""name"": ""BTCUSD trend hold"", ""ticker"": ""BTCUSD"", ""family"": ""TREND HOLD"", ""enabled"": true, ""line_days"": 50}]"

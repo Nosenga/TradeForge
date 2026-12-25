@@ -49,6 +49,16 @@ def _trades(bars: pd.DataFrame, ticker: str, buy, sell, stop: float, max_days: i
     return pd.DataFrame({"hold": hold, "trade": ids}, index=bars.index)
 
 
+def trend_hold(data: dict, ticker: str, line: int = 50, stop: float = None) -> pd.DataFrame:
+    """Hold the ticker while it closes above its average, and cash otherwise. The average is the exit, so it has no stop."""
+    plan = trend_switch(data, ticker, cfg.CASH, line)
+    inside = plan["hold"] != cfg.CASH
+    first = inside & ~inside.shift(fill_value=False)
+    bought = pd.Series(np.arange(1, len(plan) + 1), index=plan.index).where(first).ffill()      # the bar it was bought on
+    plan["trade"] = bought.where(inside, -1).astype(int)
+    return plan
+
+
 def dip_buy(data: dict, ticker: str, rsi_below: float = 10, exit_average: int = 5, max_days: int = 10,
             stop: float = 0.08, line: int = labels.LINE) -> pd.DataFrame:
     """For tickers that snap back: buy a quick drop above the line, sell the bounce."""

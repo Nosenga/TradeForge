@@ -107,11 +107,12 @@ def core_plan(sys: dict, data: dict, calls=None, end=None, fear=None) -> pd.Data
 
 
 def run(sys: dict = None, start=None, end=None, data: dict = None, rosters: dict = None, calls=None,
-        **changes) -> Result:
+        fear=None, **changes) -> Result:
     """Backtest system.yaml (or `sys`), with any top-level setting changed by keyword.
 
     rosters: {date: sleeve names} when the sleeves change over time. `sys` lists every sleeve ever on it.
     calls: an AI's calls for the core (action and days by statement date).
+    fear: the VIX values to use when the research file doesn't reach `end`.
     """
     backtest.require_checked()
     sys = {**(sys or system.load()), **changes}
@@ -121,7 +122,7 @@ def run(sys: dict = None, start=None, end=None, data: dict = None, rosters: dict
     inst = cfg.instruments()
     swaps = {t: inst[t]["swap_per_year"] for t in tickers(sys)}
 
-    plans = {"core": core_plan(sys, data, calls, end)}
+    plans = {"core": core_plan(sys, data, calls, end, fear)}
     for x in active(sys):
         plans[x["name"]] = guarded(*system.signal_of(x), data)
         if rosters:
@@ -197,7 +198,7 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
             if name not in open_ and hold[i - 1] != cfg.CASH and ids[i - 1] != entered.get(name):
                 price = px[x["ticker"]][0][i]
                 share = sys["slot"] * (0.5 if sys["size_rule"] and wild[i - 1] == 1 else 1)
-                buys.append(Position(name, x["ticker"], i, price, share, level=price * (1 - x["stop"])))
+                buys.append(Position(name, x["ticker"], i, price, share, level=price * (1 - x["stop"]) if x.get("stop") else 0.0))
                 entered[name] = ids[i - 1]
         open_.update({p.name: p for p in buys})
         want = core_holds[i - 1]

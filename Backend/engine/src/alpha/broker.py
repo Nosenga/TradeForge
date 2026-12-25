@@ -154,7 +154,8 @@ class Broker:
         tickers = {v: k for k, v in self.names.items()}
         return [{"date": pd.Timestamp(d.time, unit="s").normalize(), "order": d.order, "position": d.position_id, "magic": d.magic,
                  "side": "buy" if d.type == self.mt5.DEAL_TYPE_BUY else "sell", "ticker": tickers.get(d.symbol, d.symbol),
-                 "lots": float(d.volume), "price": float(d.price), "stop": d.reason == STOP_FILLED} for d in rows if ours(d)]
+                 "lots": float(d.volume), "price": float(d.price), "stop": d.reason == STOP_FILLED,
+                 "result": float(d.profit) + float(d.swap) + float(d.commission)} for d in rows if ours(d)]
 
     def placed(self, order: dict) -> bool:
         """Whether an order with this id is already in the account or its last few days of history."""

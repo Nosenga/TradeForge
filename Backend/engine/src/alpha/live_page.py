@@ -1,5 +1,5 @@
 """
-The dashboard's 08_live and 10_fed sections, and the "today" panel at the top of the overview.
+The dashboard's 08_live, 10_fed, 12_kill and 13_reviews sections, and the "today" panel at the top of the overview.
 
     python -m alpha.live_page
 
@@ -99,8 +99,10 @@ def refresh():
     d, real = snapshot()
     runs = last_runs()
     save_section("08_live", section(d, real, runs))
-    from alpha import fed_check
+    from alpha import fed_check, kill, review
     fed_check.save_page()
+    kill.save_page()
+    review.save_page()
     top = cfg.HOME / "dashboard" / "sections" / "00_overview.html"
     if top.exists():
         save_section("00_overview", [today(d, real, runs) + MARK.sub("", top.read_text(encoding="utf-8"))])

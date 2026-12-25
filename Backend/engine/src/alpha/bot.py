@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from alpha import account, alerts, labels, limits, prices, signals, system, vix
+from alpha import account, alerts, kill, labels, limits, prices, signals, system, vix
+from alpha import seen as saw
 from alpha import settings as cfg
 
 LOGS = cfg.HOME / "logs"
@@ -435,8 +436,17 @@ def work(broker, dry: bool, as_of, say, force=None) -> dict:
         state.update(equity=a["equity"], high=limit.high)       # so that the same fall can't pause it again after a resume
         write_json("state.json", state)
 
+    step("kill lines")
+    out_now = kill.check(sys, state, a["equity"], held, broker, session, warn) if broker else []
+    limit.core_line = bool(state.get("kill", {}).get("core_crossed"))
+    if out_now:
+        sys = {**sys, "sleeves": [{**x, "enabled": x["enabled"] and x["name"] not in out_now} for x in sys["sleeves"]]}
+        if not dry:
+            write_json("state.json", state)
+            kill.switch_off(sys, out_now, state, session)
+
     try:
-        seen, close = read_market(sys, state, broker, session, as_of, say)
+        seen, close = read_market(sys, state, broker, session, as_of, say, keep=not dry)
     except (Stop, RuntimeError) as e:
         if not limit.sell_all:
             raise
@@ -478,14 +488,17 @@ def work(broker, dry: bool, as_of, say, force=None) -> dict:
         state.update(session=day, equity=a["equity"], high=max(limit.high, a["equity"]))
         save(state)
     return {"time": now(), "session": day, "dry": dry, "connected": bool(broker), "currency": a["currency"], "equity": a["equity"],
-            "at_close": was_worth, "core": seen.core,
+            "at_close": was_worth, "killed": out_now, "core": seen.core,
             "filter_on": seen.filter_on, "ai_layer": bool(sys.get("ai_layer")), "call": seen.call, "regime": seen.regime, "line_days": sys["core"]["line_days"],
             "sleeves": {n: {**d, "position": (state["sleeves"].get(n) or {}).get("position")} for n, d in seen.sleeves.items()},
             "targets": targets, "orders": show, "positions": held, "alerts": warnings, "failed": failed, "limits": limit.names}
 
 
-def read_market(sys: dict, state: dict, broker, session, as_of, say) -> tuple:
-    """Steps 4 to 7: (what the signals say, the last close of every ticker). Stops when a price is missing."""
+def read_market(sys: dict, state: dict, broker, session, as_of, say, keep=False) -> tuple:
+    """Steps 4 to 7: (what the signals say, the last close of every ticker). Stops when a price is missing.
+
+    keep: save the prices for alpha/replay.py.
+    """
     step("prices")
     tickers = used_tickers(sys, state)
     data = saved_data(tickers, as_of) if as_of else None
@@ -505,6 +518,11 @@ def read_market(sys: dict, state: dict, broker, session, as_of, say) -> tuple:
         need = f"{weekday(last, -1):%Y-%m-%d}"
         fear = vix.load(need) if as_of and last <= pd.Timestamp(cfg.load().data_end) else vix.live(need)
     say(f"Prices: up to {last:%a %d %b %Y}")
+    if keep:
+        try:
+            saw.save(data, fear, session)
+        except (OSError, ValueError) as e:       # only the replay needs it, so the run goes on
+            say(f"Couldn't save the prices for the replay: {e}")
 
     step("signals")
     seen = look(sys, data, fear, state, read_calls(), session)
@@ -551,6 +569,10 @@ def real_run() -> int:
                 row |= {"result": "orders failed" if done["failed"] else "ok", "core": done["core"], "ai_call": done["call"],
                         "orders": len(done["orders"]), "failed": done["failed"], "equity": round(done["equity"], 2), "at_close": round(done["at_close"], 2)}
                 tell(alerts.evening(done))
+                if done["killed"]:
+                    from alpha import overview
+                    step("the tests of the rules without that sleeve")
+                    overview.refresh()
             except Stop as e:
                 row["result"] = f"stopped: {e}"
                 alert(f"the run stopped at: {STEP['now']}. {e}") if e.alert else print(e)

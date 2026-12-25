@@ -35,6 +35,12 @@ def find(s=None) -> tuple:
 
 
 def rules(ticker, family, settings=None) -> str:
+    if family == "trend hold":
+        return (f"Hold {ticker} from the next open after a close above its {settings['line']}-day average, and cash from the next open after a close "
+                "at or below it. There is no stop.")
+    if family not in gates.FAMILIES:
+        from alpha import ideas
+        return next(text for t, f, text in ideas.IDEAS if (t, f.name) == (ticker, family))
     p = {**gates.FAMILIES[family].settings, **(settings or {})}
     if family == "dip-buy":
         return (f"Buy {ticker} at the next open after a day when its RSI(2) closes below {p['rsi_below']} while the price "

@@ -35,6 +35,7 @@ class Limits:
     fall: float = 0.0               # how far the account is below its high
     line: float = None              # the fall that stops borrowing
     high: float = None
+    core_line: bool = False         # the account crossed the core's kill line (alpha/kill.py)
 
     @property
     def sell_all(self) -> bool:
@@ -42,14 +43,14 @@ class Limits:
 
     @property
     def no_entries(self) -> bool:
-        return self.pause is not None or self.small_drop is not None
+        return self.pause is not None or self.small_drop is not None or self.core_line
 
     @property
     def names(self) -> str:
         """The limits that are on, for the order log."""
         on = [(SELL, self.sell_all), ("bad day", self.bad_day is not None),
               ("pause", self.pause is not None and not self.sell_all and self.bad_day is None),
-              ("3% rule", self.small_drop is not None), ("borrowing stop", self.no_borrowing)]
+              ("3% rule", self.small_drop is not None), ("borrowing stop", self.no_borrowing), ("core kill line", self.core_line)]
         return " + ".join(name for name, yes in on if yes)
 
 

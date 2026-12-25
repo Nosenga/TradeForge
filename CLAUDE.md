@@ -24,7 +24,7 @@ Why USA30 is the market ticker and not USA500: HFM has no USA500 prices from 202
 The course's prompts name folders from an empty project. In TradeForge they mean:
 - `src/` is `Backend/engine/src/alpha/`, so the bots and the API can import it (`from alpha import labels`).
 - `tests/` is `Backend/engine/src/test_alpha_*.py`, next to the other tests.
-- `data/`, `results/`, `reports/`, `config/`, `logs/`, `calls/` and `dashboard/` are inside `Alpha/`.
+- `data/`, `results/`, `reports/`, `config/`, `logs/`, `calls/`, `reviews/` and `dashboard/` are inside `Alpha/`.
 - `data/prices.parquet` is `Alpha/data/prices.csv`, and `data/live_prices.parquet` is `Alpha/data/live_prices.csv`. CSV needs no extra package.
 - Alpaca is the HFM MT5 demo account, through `mt5_executor.py` and `risk_guard.py`. The bot (`alpha/bot.py`) uses the same demo account and `MT5_` login in `.env` as the rest of TradeForge. It knows its own trades by their magic number and leaves all others alone.
 - The opening auction is a market order just after HFM's session opens at 18:00 New York time, and the evening run is 01:05 to 07:00 on HFM's clock (New York time + 7 hours). A stop order is the stop attached to the MT5 position.
@@ -64,7 +64,8 @@ The course's prompts name folders from an empty project. In TradeForge they mean
 - The backtest and the bot import the same signal code from alpha/signals.py. Signal logic never lives in two places.
 - The rules do the trading. AI judgment can only give the core a call of hold, the engine, the safe asset or cash, for 5, 10 or 20 days, and never touches the sleeves. Every call is saved the moment it comes back and never edited, and a live call only counts from the first open after it was saved.
 - The bot has three risk limits on top of the rules, in `alpha/limits.py`: a pause, a bad-day stop and a borrowing stop. They can only make it do less. When I say "pause the bot", "sell everything", "resume the bot" or "let it borrow again", run `python -m alpha.limits` with `pause`, `sell`, `resume` or `borrow`, and tell me what the next run will do. The pause is the file `Alpha/PAUSE`.
-- `alpha/tick.py` is what the schedule starts every 30 minutes, and `python -m alpha.schedule on` or `off` switches the schedule. Only I switch it on. Phone alerts go through `alpha/alerts.py` and TradeForge's Telegram bot.
+- `Alpha/config/kill_rules.yaml` says when a sleeve is switched off, and the bot does that by itself. `Alpha/config/review_rules.yaml` says when one needs a second look. Only I change those two files. `python -m alpha.rotate` checks a swap with a sleeve from the bench. Only run it with `--yes` after I said yes to that swap.
+- `alpha/tick.py` is what the schedule starts every 30 minutes, and `python -m alpha.schedule on` or `off` switches the schedule. Only I switch it on. On Saturdays it also runs the reviews (`alpha/review.py`), which only read and report. Phone alerts go through `alpha/alerts.py` and TradeForge's Telegram bot.
 - Skills are in `.claude/skills/`, with an exact copy in `.agents/skills/`. Change both together.
 - Demo trading only. `risk_guard.py` refuses real accounts, and that stays.
 - Never open, print or log the .env file or any key.

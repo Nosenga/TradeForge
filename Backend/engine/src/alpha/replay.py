@@ -11,7 +11,8 @@ and the dashboard's 11_replay section. It never trades.
 Every gap goes in one group:
 - fills: the same trade on the same day, at another price than the open the backtest uses
 - timing: a trade on another day, because there was no finished run or an order failed
-- data: something only the account saw, like a stop that the daily bars don't reach
+- data: something only the account saw, like a stop that the daily bars don't reach, or a price that was corrected
+  after the run and changes the signal. alpha/seen.py keeps the prices of every run
 - rounding: whole lot steps, or the core set back to its share on only one side
 - limits: a risk limit changed or stopped the bot's order
 - rules: nothing explains it. That's a bug to fix
@@ -23,7 +24,7 @@ import re
 
 import pandas as pd
 
-from alpha import account, backtest, bot, charts, system, vix
+from alpha import account, backtest, bot, charts, seen, system, vix
 from alpha import settings as cfg
 
 GROUPS = {"fills": "Fills", "timing": "Timing", "data": "Data", "rounding": "Rounding", "limits": "Limits", "rules": "Rules"}
@@ -109,10 +110,12 @@ def by_day(d: pd.DataFrame) -> pd.DataFrame:
 
 # ------------------------------------------------------------------ side by side
 
-def compare(bt: pd.DataFrame, paper: pd.DataFrame, orders: pd.DataFrame, runs: pd.DataFrame, days, last: dict, held: dict, cost: float) -> pd.DataFrame:
+def compare(bt: pd.DataFrame, paper: pd.DataFrame, orders: pd.DataFrame, runs: pd.DataFrame, days, last: dict, held: dict, cost: float,
+            changed=lambda row, day, traded: None) -> pd.DataFrame:
     """One row for each trade. gap_usd is what the difference has made on the account up to the last close.
 
     last: the last close of each ticker. held: {day: ticker the backtest's core holds after that open}.
+    changed: whether corrected prices explain that the bot traded, or didn't, on a day. See price_changes().
     """
     bt, paper = by_day(bt), by_day(paper)
     place = {d: i for i, d in enumerate(days)}
@@ -154,10 +157,10 @@ def compare(bt: pd.DataFrame, paper: pd.DataFrame, orders: pd.DataFrame, runs: p
                 continue
             stop = b["stopped"] or p["group"] == "data"
             group, why = (("data", "a stop filled on only one side, and the other sold on another day") if stop else delayed(b, orders, runs)
-                          or cause.get(one["part"]) or ("rules", "the bot ran on both days, but traded on another one"))
+                          or changed(b, b["date"], False) or changed(p, p["date"], True) or cause.get(one["part"]) or ("rules", "the bot ran on both days, but traded on another one"))
             cause.pop(one["part"], None)         # from here on, both hold the same again
         else:
-            group, why = explain(b, p, orders, runs, held) or cause.get(one["part"]) or (
+            group, why = explain(b, p, orders, runs, held) or changed(one, one["date"], p is not None) or cause.get(one["part"]) or (
                 "rules", "only the backtest traded" if p is None else "only the bot traded")
             cause[one["part"]] = (group, why)
         rows.append({**row, "gap_usd": gap, "group": group, "why": why})
@@ -192,6 +195,42 @@ def explain(b, p, orders, runs, held):
     if b["part"] == "core" and held.get(b["date"]) == b["ticker"] and held.get("before", {}).get(b["date"]) == b["ticker"]:
         return "rounding", "only the backtest's core had drifted far enough to be set back to its share"
     return None
+
+
+def price_changes(sys: dict, data: dict, fear, saved: pd.DataFrame):
+    """changed(row, day, traded) for compare(): ("data", why) when the prices that the bot saw on `day` ask for what it did,
+    and today's prices ask for the opposite. Anything else stays a rules gap."""
+    lines = {x["name"]: x for x in sys["sleeves"]}
+
+    def wants(row, bars, vix_then) -> bool:
+        """Whether the last close asks for this trade at the next open."""
+        if row["part"] == "core":
+            there = account.core_plan({**sys, "ai_layer": False}, bars, fear=vix_then)["hold"].iloc[-1] == row["ticker"]
+            return there if row["side"] == "buy" else not there
+        signal, params = system.signal_of(lines[row["part"]])
+        p = signal({row["ticker"]: bars[row["ticker"]]}, **params)
+        there = p["hold"].iloc[-1] != cfg.CASH
+        fresh = there and p["trade"].iloc[-1] == len(p)
+        return bool(fresh if row["side"] == "buy" else fresh or not there)
+
+    def changed(row, day, traded: bool):
+        then = seen.at(saved, day)
+        core = [sys["core"]["engine"], sys["core"]["safe"]]
+        need = [t for t in core if t != cfg.CASH] if row["part"] == "core" else [row["ticker"]]
+        if then is None or not set(need) <= set(then[0]) or (row["part"] != "core" and row["part"] not in lines):
+            return None
+        # the days that the bot could know: up to its last bar, and the VIX up to the day before that
+        bars, old_fear = {t: then[0][t] for t in need}, then[1] if row["part"] == "core" else None
+        until = max(b.index[-1] for b in bars.values())
+        now, new_fear = {t: data[t].loc[bars[t].index[0]:until] for t in need}, None
+        if old_fear is not None and fear is not None:
+            new_fear = fear.loc[old_fear.index[0]:until - pd.Timedelta(days=1)]
+        found = seen.corrected((bars, old_fear), now, new_fear)
+        if not found or wants(row, bars, old_fear) != traded or wants(row, now, new_fear) == traded:
+            return None
+        more = f", and {len(found) - 1} more" if len(found) > 1 else ""
+        return "data", f"a price was corrected after the run ({found[0]}{more})"
+    return changed
 
 
 def core_held(r: account.Result, ticker_before=None) -> dict:
@@ -232,7 +271,8 @@ def run(broker) -> dict:
     fills = by_day(r.fills)
     fills["stopped"] = [(a, d) in stops and s == "sell" for a, d, s in zip(fills["part"], fills["date"], fills["side"])]
     mine = days[(days >= runs.index[0]) & (days <= end)]
-    trades = compare(fills, paper, orders, runs, mine, last, core_held(r), sys["cost_per_fill"])
+    trades = compare(fills, paper, orders, runs, mine, last, core_held(r), sys["cost_per_fill"],
+                     price_changes(sys, data, fear, seen.read()))
     before = days[days < runs.index[0]][-1]
     now = bot.at_close(broker.account()["equity"], broker.positions(), specs, last)
     equity = pd.DataFrame({"The backtest": pd.concat([pd.Series({before: runs["at_close"].iloc[0]}), r.equity]),

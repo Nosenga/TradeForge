@@ -8,6 +8,7 @@ HFM's clock is New York time + 7 hours all year, so this PC's time zone and cloc
 - 01:05 to 06:30, Monday to Friday: the run, if this session's hasn't happened. If it stopped, it tries again.
 - from 06:30: one missed-run alert, if there was still no run.
 - 16:35 to 18:00 (9:35 to 11:00 am in New York): the check of positions and stops, if it hasn't happened.
+- Saturday from 10:00, and Sunday: the reviews (alpha/review.py), if this week's haven't happened.
 """
 
 import argparse
@@ -17,19 +18,21 @@ import sys
 
 import pandas as pd
 
-from alpha import alerts, bot, morning
+from alpha import alerts, bot, morning, review
 from alpha import settings as cfg
 
 LATE = pd.Timedelta(hours=6, minutes=30)
 CHECK = pd.Timedelta(hours=16, minutes=35), pd.Timedelta(hours=18)
+REVIEW = pd.Timedelta(hours=10)
 SCHEDULER_LOG = cfg.HOME / "logs" / "scheduler.log"
 
 
-def decide(now, ran, checked, warned) -> str:
-    """run, check, missed or nothing. The last three say for which session each last happened."""
+def decide(now, ran, checked, warned, reviewed=None) -> str:
+    """run, check, missed, review or nothing. The others say for which day each last happened."""
     day, clock = f"{now:%Y-%m-%d}", now - now.normalize()
     if now.dayofweek > 4:
-        return "nothing"
+        saturday = now.normalize() - pd.Timedelta(days=now.dayofweek - 5)
+        return "review" if ran and now >= saturday + REVIEW and (not reviewed or pd.Timestamp(reviewed) < saturday) else "nothing"
     if ran != day:
         if bot.OPENS <= clock < LATE:
             return "run"
@@ -48,7 +51,7 @@ def known() -> dict:
                     checked = row["session"]
     path = bot.LOGS / "tick.json"
     memory = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return {"ran": state.get("session"), "checked": checked, "warned": memory.get("warned")}
+    return {"ran": state.get("session"), "checked": checked, "warned": memory.get("warned"), "reviewed": review.read_state().get("weekly")}
 
 
 def market_open(session) -> bool:
@@ -74,6 +77,8 @@ def tick(dry: bool = False) -> str:
         bot.real_run()
     elif do == "check":
         morning.main()
+    elif do == "review":
+        review.run(now.normalize())
     elif do == "missed":
         bot.alert(f"no finished run for {now:%a %d %b}. The PC may have been off or asleep, or the run stopped")
         bot.write_json("tick.json", {"warned": day})

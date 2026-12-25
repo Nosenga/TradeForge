@@ -20,6 +20,11 @@ FAMILIES = {
     "DIP-BUY": (signals.dip_buy, {"rsi_below": "rsi_below", "exit_above_avg_days": "exit_average",
                                   "max_days": "max_days", "stop": "stop"}),
     "BREAKOUT": (signals.breakout, {"high_days": "high", "low_days": "low", "stop": "stop"}),
+    # the two ideas of Prompt 4B that passed. They are only on the bench
+    "LOW CLOSE": (signals.low_close, {"low_days": "low", "high_days": "high", "max_days": "max_days", "stop": "stop"}),
+    "PULLBACK": (signals.pullback, {"drop": "drop", "high_days": "high", "exit_high_days": "exit_high", "max_days": "max_days", "stop": "stop"}),
+    # passed for BTC after Prompt 13. Only on the bench, and without a stop
+    "TREND HOLD": (signals.trend_hold, {"line_days": "line"}),
 }
 
 

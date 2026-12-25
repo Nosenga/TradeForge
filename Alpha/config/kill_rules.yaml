@@ -1,0 +1,13 @@
+# When a part of the account comes out. The bot reads this on every run, and only I change it.
+# A sleeve is switched off when its live drawdown passes `line`, which is 2 times the worst drawdown in its tests.
+# When the account's drawdown passes the core's `line` (1.5 times), the bot opens no new sleeve trades and the core keeps running.
+core:
+  tested: 0.2541
+  from: training
+  line: 0.3811
+sleeves:
+  USA500 dip-buy:
+    tested: 0.0655
+    from: locked test
+    line: 0.131
+    trades_a_year: 9.5
