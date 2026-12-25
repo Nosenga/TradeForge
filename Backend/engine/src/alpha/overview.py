@@ -3,10 +3,12 @@ The top of the dashboard: the whole system in system.yaml on one screen.
 
     python -m alpha.overview
 
-Run it after system.yaml changes. Writes the 00_overview section and Alpha/results/final_rules.md.
+Run it after system.yaml changes. Writes the 00_overview section, Alpha/results/final_rules.md
+and current.json, which holds the drawdown that the bot's borrowing stop uses.
 """
 
 import html
+import json
 
 import pandas as pd
 
@@ -67,6 +69,8 @@ def refresh():
     accounts = [account.run(final, *w, data=data) for w in windows]
     runs = [account.run(final, *whole, data=data),
             backtest.run(always, {s.market: data[s.market]}, *whole, {"ticker": s.market})]
+    (cfg.HOME / "results" / "current.json").write_text(json.dumps({"rules": final, "training": accounts[0].report}, indent=1, default=str) + "\n",
+                                                       encoding="utf-8", newline="\n")
     text = [x for title, rule in final_rules(final) for x in (f"## {title}", "", rule, "")]
     (cfg.HOME / "results" / "final_rules.md").write_text("\n".join(["# The final rules", "", *text]), encoding="utf-8", newline="\n")
     rows = [("Core", "", *(r.report for r in cores))]

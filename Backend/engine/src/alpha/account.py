@@ -32,6 +32,7 @@ class Result:
     report: dict
     held: pd.DataFrame          # share of equity in each position at every close
     borrowed: pd.Series         # share of equity
+    fills: pd.DataFrame         # every buy and sell, also the ones that only set the core back to its share
 
 
 @dataclass
@@ -153,7 +154,7 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
     if first > last or first < 1:
         raise ValueError(f"no days between {start} and {end}")
     cash, core, open_ = float(start_money), None, {}
-    entered, trades = {}, []
+    entered, trades, fills = {}, [], []
     equity, held, borrowed = [], [], []
 
     def total(k, i):
@@ -164,12 +165,14 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
         cash -= value * (1 + cost)
         p.paid += value * (1 + cost)
         p.units += value / price
+        fills.append((days[i], p.name, "buy", p.ticker, value / price, price))
 
     def sell(p, units, price):
         nonlocal cash
         cash += units * price * (1 - cost)
         p.got += units * price * (1 - cost)
         p.units -= units
+        fills.append((days[i], p.name, "sell", p.ticker, units, price))
 
     def record(p, i, price, why):
         trades.append({"name": p.name, "ticker": p.ticker, "entry_date": days[p.day], "entry": p.entry, "exit_date": days[i],
@@ -244,7 +247,8 @@ def simulate(sys, plans, data, start, end, swaps, start_money=100_000.0) -> Resu
     report = backtest.report(eq, table, start_money, labels.MARKET_BARS, float((shares.sum(axis=1) > 0).mean()))
     report["trades_per_year"] = len(table) * labels.MARKET_BARS / len(eq)
     report["most_borrowed"] = max(0.0, *borrowed)
-    return Result(eq, table, report, shares, pd.Series(borrowed, index=index))
+    return Result(eq, table, report, shares, pd.Series(borrowed, index=index),
+                  pd.DataFrame(fills, columns=["date", "part", "side", "ticker", "units", "price"]))
 
 
 def main():

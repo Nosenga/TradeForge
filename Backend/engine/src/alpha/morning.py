@@ -9,7 +9,7 @@ later in the day, puts back a stop that has gone missing, and alerts for orders 
 
 import pandas as pd
 
-from alpha import bot, live_page
+from alpha import alerts, bot, live_page
 
 
 def check(broker, state: dict, session: str, rows: pd.DataFrame) -> list:
@@ -50,6 +50,7 @@ def main():
             bot.write_json("state.json", state)
             bad = sum(b for _, b in found)
             row |= {"result": "check: " + ("; ".join(t for t, _ in found) or "all good"), "equity": round(account["equity"], 2), "failed": bad}
+            bot.tell(alerts.morning(session, rows, found, account["equity"], account["currency"]))
             print("Everything is as it should be." if not found else f"{len(found)} things found.")
     except Exception as e:
         row["result"] = f"check stopped: {e}"

@@ -4,6 +4,7 @@ The bot: trades Alpha/config/system.yaml on the HFM demo account, once for every
     python -m alpha.bot                                 the real run
     python -m alpha.bot --dry-run                       every step, without sending or changing anything
     python -m alpha.bot --dry-run --as-of 2026-12-11    the same, as if that day had just closed
+    python -m alpha.bot --dry-run --force pause         the same, with a risk limit of alpha/limits.py switched on
 
 A day on HFM's clock ends at 17:00 New York time and the next one opens at 18:00. The real run
 works from 01:05 to 07:00 HFM time, Monday to Friday, so its orders fill soon after the open that
@@ -12,7 +13,7 @@ of it the rest of the year.
 
 It stops without trading when the account isn't what Alpha/logs/state.json says it should be, or
 when any price is missing. The signals are the backtest's own code. alpha/morning.py checks the
-stops afterwards.
+stops afterwards, and alpha/tick.py starts both when the schedule is on.
 """
 
 import argparse
@@ -23,15 +24,22 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from alpha import account, labels, prices, signals, system, vix
+from alpha import account, alerts, labels, limits, prices, signals, system, vix
 from alpha import settings as cfg
 
 LOGS = cfg.HOME / "logs"
 CALLS = cfg.HOME / "calls" / "fed"
 OPENS, CLOSES = pd.Timedelta(hours=1, minutes=5), pd.Timedelta(hours=7)      # HFM time
-LOCK_HOURS, MOST_LOST, MOST_OVER = 6, 0.03, 1.05
-RUN_COLUMNS = ["time", "session", "result", "core", "ai_call", "orders", "failed", "equity"]
-ORDER_COLUMNS = ["time", "session", "id", "part", "side", "ticker", "lots", "stop", "result", "fill", "ticket", "why"]
+LOCK_HOURS, MOST_OVER = 6, 1.05
+RUN_COLUMNS = ["time", "session", "result", "core", "ai_call", "orders", "failed", "equity", "at_close"]
+ORDER_COLUMNS = ["time", "session", "id", "part", "side", "ticker", "lots", "stop", "result", "fill", "ticket", "why", "limit"]
+
+
+STEP = {"now": "start"}          # where the run is, so an alert can say where it failed
+
+
+def step(name: str):
+    STEP["now"] = name
 
 
 class Stop(Exception):
@@ -53,9 +61,18 @@ def alert(text: str):
     with open(LOGS / "alerts.log", "a", encoding="utf-8") as f:
         f.write(f"{now()} {text}\n")
     print(f"ALERT: {text}")
+    tell(text)
 
 
-def add_row(file: str, columns: list, row: dict):
+def tell(text: str):
+    """Send a message to my phone, once for each session. A failure is only written down."""
+    from alpha.broker import server_now
+    wrong = alerts.once(text, f"{server_now():%Y-%m-%d}", LOGS)
+    if wrong:
+        print(f"Phone: {wrong}")
+
+
+def add_row(file, columns: list, row: dict):
     path = LOGS / file
     new = not path.exists()
     with open(path, "a", encoding="utf-8", newline="") as f:
@@ -63,6 +80,15 @@ def add_row(file: str, columns: list, row: dict):
         if new:
             w.writeheader()
         w.writerow({k: row.get(k, "") for k in columns})
+
+
+def write_rules(sys: dict, session: str):
+    """Keep system.yaml as it was from each session on, because alpha/replay.py has to follow the same rules."""
+    path = LOGS / "rules.jsonl"
+    old = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if not old or json.loads(old[-1])["rules"] != sys:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps({"session": session, "rules": sys}) + "\n")
 
 
 def read_state():
@@ -78,7 +104,7 @@ def write_json(file: str, content: dict):
 
 
 def empty_state(login) -> dict:
-    return {"login": login, "session": None, "equity": None, "core": [], "sleeves": {}}
+    return {"login": login, "session": None, "equity": None, "high": None, "borrowing_stop": False, "core": [], "sleeves": {}}
 
 
 class Lock:
@@ -186,8 +212,9 @@ def order_id(session, side: str, ticker: str, ticket=None) -> str:
     return f"{pd.Timestamp(session):%y%m%d} {side[0].upper()} {ticker}" + (f" {ticket}" if ticket else "")
 
 
-def plan_orders(sys: dict, seen: Look, state: dict, equity: float, last_equity, close: dict, specs: dict, session, leverage=100) -> tuple:
+def plan_orders(sys: dict, seen: Look, state: dict, equity: float, close: dict, specs: dict, session, leverage=100, limit=None) -> tuple:
     """(orders, targets, alerts). Sells come first. The targets are shares of equity."""
+    limit = limit or limits.Limits()
     orders, alerts, targets = [], [], {}
     day = f"{pd.Timestamp(session):%Y-%m-%d}"
 
@@ -199,27 +226,31 @@ def plan_orders(sys: dict, seen: Look, state: dict, equity: float, last_equity, 
         orders.append({"id": order_id(day, "buy", ticker), "part": part, "side": "buy", "ticker": ticker, "lots": lots, "target": target, **more})
 
     lines = {x["name"]: x for x in sys.get("sleeves") or []}
-    lost = last_equity and equity < last_equity * (1 - MOST_LOST)
-    if lost:
-        alerts.append(f"the account is {1 - equity / last_equity:.1%} below its last close, so no new sleeve trades")
-    entries, slots = [], {}
+    if limit.sell_all:
+        for part, p in [("core", p) for p in state["core"]] + [(n, s["position"]) for n, s in state["sleeves"].items() if s["position"]]:
+            sell(part, p, p["lots"])
+            orders[-1]["limit"] = limits.SELL
+        return orders, targets, alerts
+    inside = sys["funding"] == "inside" or limit.no_borrowing
+    if not inside and leverage <= 1:
+        inside = True
+        alerts.append("this account can't borrow, so sleeve trades come out of the core")
+    entries, slots, from_core = [], {}, 0.0         # from_core: the share that sleeve trades took out of the core
     for name, d in seen.sleeves.items():
         p = (state["sleeves"].get(name) or {}).get("position")
         if d["action"] in ("exit", "swap"):
             sell(name, p, p["lots"])
         elif p:
             slots[name] = p["share"]
-        if d["action"] in ("enter", "swap") and not lost:
+            from_core += p["share"] if p.get("inside", sys["funding"] == "inside") else 0.0
+        if d["action"] in ("enter", "swap") and not limit.no_entries:
             x = lines[name]
             wild = next(r["wild"] for r in seen.regime if r["ticker"] == x["ticker"])
             slots[name] = sys["slot"] * (0.5 if sys["size_rule"] and wild else 1)
+            from_core += slots[name] if inside else 0.0
             entries.append((name, x, d["signal"]))
 
-    inside = sys["funding"] == "inside"
-    if not inside and leverage <= 1:
-        inside = True
-        alerts.append("this account can't borrow, so sleeve trades come out of the core")
-    share = 1 - sum(slots.values()) if inside else 1.0
+    share = 1 - from_core
     core = state["core"]
     if core and core[0]["ticker"] != seen.core:
         for p in core:
@@ -249,7 +280,7 @@ def plan_orders(sys: dict, seen: Look, state: dict, equity: float, last_equity, 
         t, target = x["ticker"], slots[name] * equity
         lots = specs[t].lots(target, close[t])
         if lots:
-            buy(name, t, lots, target, stop=x["stop"], signal=signal, share=slots[name])
+            buy(name, t, lots, target, stop=x["stop"], signal=signal, share=slots[name], inside=inside)
         else:
             alerts.append(f"{name}: {slots[name]:.0%} of the account is less than the smallest order in {t}, so it's skipped")
 
@@ -264,6 +295,22 @@ def plan_orders(sys: dict, seen: Look, state: dict, equity: float, last_equity, 
     return sorted(orders, key=lambda o: o["side"] == "buy"), targets, alerts
 
 
+def at_close(equity: float, held: list, specs: dict, close: dict) -> float:
+    """What the account was worth at the last close, for alpha/replay.py. The run itself reads it after the next open."""
+    return equity - sum(specs[p["ticker"]].value(p["lots"], p["now"] - close[p["ticker"]]) for p in held)
+
+
+def compare(orders: list, plain: list, names: str) -> list:
+    """Mark the orders that a limit changed, and return the ones it stopped. `plain` is the plan without limits."""
+    key = lambda o: (o["part"], o["id"])
+    before = {key(o): o["lots"] for o in plain}
+    for o in orders:
+        if before.get(key(o)) != o["lots"]:
+            o["limit"] = names
+    kept = {key(o) for o in orders}
+    return [{**o, "limit": names} for o in plain if key(o) not in kept]
+
+
 # ------------------------------------------------------------------ steps 10 and 11: send and write down
 
 def apply(state: dict, order: dict, fill: dict):
@@ -272,7 +319,7 @@ def apply(state: dict, order: dict, fill: dict):
     if order["side"] == "buy":
         p = {"ticker": order["ticker"], "ticket": fill["ticket"], "lots": fill["lots"], "price": fill["price"]}
         if sleeve:
-            state["sleeves"][part] = {"signal": order["signal"], "position": {**p, "share": order["share"], "stop": fill.get("stop")}}
+            state["sleeves"][part] = {"signal": order["signal"], "position": {**p, "share": order["share"], "inside": order["inside"], "stop": fill.get("stop")}}
         else:
             state["core"].append(p)
         return
@@ -290,7 +337,7 @@ def send_orders(broker, orders: list, state: dict, session, save, log, warn) -> 
     """Send each order once and save the state after every fill. Returns how many failed."""
     failed, stuck = 0, set()
     for o in orders:
-        row = {"time": now(), "session": session, **{k: o.get(k, "") for k in ("id", "part", "side", "ticker", "lots")}}
+        row = {"time": now(), "session": session, **{k: o.get(k, "") for k in ("id", "part", "side", "ticker", "lots", "limit")}}
         if o["side"] == "buy" and o["part"] in stuck:
             r = {"ok": False, "why": "its old position is still open"}
         elif broker.placed(o):
@@ -338,9 +385,13 @@ def used_tickers(sys: dict, state: dict) -> list:
     return list(dict.fromkeys([*account.tickers(sys), *held]))
 
 
-def work(broker, dry: bool, as_of, say) -> dict:
-    """Steps 2 to 11. Returns what the dashboard shows. `broker` None is a dry run without MT5."""
+def work(broker, dry: bool, as_of, say, force=None) -> dict:
+    """Steps 2 to 11. Returns what the dashboard shows. `broker` None is a dry run without MT5.
+
+    force: a risk limit to switch on, only for a dry run.
+    """
     from alpha.broker import Spec, server_now
+    step("rules and account")
     sys, warnings = system.load(), []
 
     def warn(text):
@@ -366,6 +417,7 @@ def work(broker, dry: bool, as_of, say) -> dict:
         raise Stop(f"{session:%A %d %B} isn't a trading day, or the market isn't open yet", alert=False)
     say(f"Session: {session:%a %d %b %Y}")
 
+    step("comparing the account with state.json")
     state = (read_state() if broker else None) or empty_state(a["login"])
     if state["login"] != a["login"]:
         raise Stop("Alpha/logs/state.json belongs to another account")
@@ -374,6 +426,67 @@ def work(broker, dry: bool, as_of, say) -> dict:
     say(f"Account: {a['equity']:,.2f} {a['currency']}, {len(held)} positions, as expected" if broker else
         f"Account: no MT5 connection, so this uses {a['equity']:,.0f} USD and no positions")
 
+    step("risk limits")
+    limit, found = limits.check(state, a["equity"], limits.tested_fall(), limits.pause_line(), force)
+    for text in found:
+        warn(text)
+    if limit.bad_day is not None and not dry and limits.pause_line() is None:
+        limits.write_pause(limit.pause)
+        state.update(equity=a["equity"], high=limit.high)       # so that the same fall can't pause it again after a resume
+        write_json("state.json", state)
+
+    try:
+        seen, close = read_market(sys, state, broker, session, as_of, say)
+    except (Stop, RuntimeError) as e:
+        if not limit.sell_all:
+            raise
+        warn(f"no signals today ({e}), but selling everything doesn't need them")
+        seen, close = Look(cfg.CASH, False, "not read"), {p["ticker"]: p["now"] for p in held}
+
+    step("order sizes")
+    # without MT5 the lot sizes aren't known, so a dry run counts plain units
+    specs = {t: broker.spec(t) if broker else Spec(1.0, 0.01, 0.01, 1e9) for t in close}
+    was_worth = at_close(a["equity"], held, specs, close)
+    plan = lambda which: plan_orders(sys, seen, state, a["equity"], close, specs, session, a["leverage"], which)
+    orders, targets, alerts = plan(limit)
+    blocked = compare(orders, plan(None)[0], limit.names) if limit.names else []
+    for text in alerts:
+        warn(text)
+    show = [{**{k: o.get(k) for k in ("id", "part", "side", "ticker", "lots", "stop", "limit")},
+             "value": specs[o["ticker"]].value(o["lots"], close[o["ticker"]])} for o in orders]
+    for o in show:
+        stop = f", stop {o['stop']:.0%} below the fill" if o["stop"] else ""
+        why = f" (changed by: {o['limit']})" if o["limit"] else ""
+        say(f"{'Would send' if dry else 'Order'}: {o['side']} {o['lots']:g} {'lots' if broker else 'units'} of {o['ticker']} for {o['part']}, "
+            f"about {o['value']:,.0f} {a['currency']}{stop}{why}  [{o['id']}]")
+    for o in blocked:
+        say(f"Not sent because of {o['limit']}: {o['side']} {o['lots']:g} {'lots' if broker else 'units'} of {o['ticker']} for {o['part']}")
+    if not orders:
+        say("No orders")
+    failed, day = 0, f"{session:%Y-%m-%d}"
+    if not dry:
+        step("sending the orders")
+        write_rules(sys, day)
+        save = lambda s: write_json("state.json", s)
+        log = lambda r: add_row("orders.csv", ORDER_COLUMNS, r)
+        state.update(high=limit.high, borrowing_stop=limit.no_borrowing)
+        save(state)
+        for o in blocked:
+            log({"time": now(), "session": day, **{k: o[k] for k in ("id", "part", "side", "ticker", "lots", "limit")}, "result": "blocked"})
+        failed = send_orders(broker, orders, state, day, save, log, warn)
+        a, held = broker.account(), broker.positions()
+        state.update(session=day, equity=a["equity"], high=max(limit.high, a["equity"]))
+        save(state)
+    return {"time": now(), "session": day, "dry": dry, "connected": bool(broker), "currency": a["currency"], "equity": a["equity"],
+            "at_close": was_worth, "core": seen.core,
+            "filter_on": seen.filter_on, "ai_layer": bool(sys.get("ai_layer")), "call": seen.call, "regime": seen.regime, "line_days": sys["core"]["line_days"],
+            "sleeves": {n: {**d, "position": (state["sleeves"].get(n) or {}).get("position")} for n, d in seen.sleeves.items()},
+            "targets": targets, "orders": show, "positions": held, "alerts": warnings, "failed": failed, "limits": limit.names}
+
+
+def read_market(sys: dict, state: dict, broker, session, as_of, say) -> tuple:
+    """Steps 4 to 7: (what the signals say, the last close of every ticker). Stops when a price is missing."""
+    step("prices")
     tickers = used_tickers(sys, state)
     data = saved_data(tickers, as_of) if as_of else None
     if data is None:
@@ -387,11 +500,13 @@ def work(broker, dry: bool, as_of, say) -> dict:
     if as_of and last != pd.Timestamp(as_of):
         raise Stop(f"{as_of} isn't a trading day for {sys['core']['engine']}")
     fear = None
+    step("the VIX")
     if sys.get("filter"):
         need = f"{weekday(last, -1):%Y-%m-%d}"
         fear = vix.load(need) if as_of and last <= pd.Timestamp(cfg.load().data_end) else vix.live(need)
     say(f"Prices: up to {last:%a %d %b %Y}")
 
+    step("signals")
     seen = look(sys, data, fear, state, read_calls(), session)
     for r in seen.regime:
         say(f"  {r['ticker']:8} {r['close']:>10,.2f}  {'above' if r['above'] else 'below'} its {sys['core']['line_days']}-day line, {'wild' if r['wild'] else 'calm'}")
@@ -399,33 +514,7 @@ def work(broker, dry: bool, as_of, say) -> dict:
     for name, d in seen.sleeves.items():
         say(f"{name}: {'no change' if d['action'] == 'none' else 'exit and enter again' if d['action'] == 'swap' else d['action']}")
     say(f"AI call: {seen.call}")
-
-    # without MT5 the lot sizes aren't known, so a dry run counts plain units
-    specs = {t: broker.spec(t) if broker else Spec(1.0, 0.01, 0.01, 1e9) for t in tickers}
-    close = {t: float(b["close"].iloc[-1]) for t, b in data.items()}
-    orders, targets, alerts = plan_orders(sys, seen, state, a["equity"], state["equity"], close, specs, session, a["leverage"])
-    for text in alerts:
-        warn(text)
-    show = [{**{k: o.get(k) for k in ("id", "part", "side", "ticker", "lots", "stop")},
-             "value": specs[o["ticker"]].value(o["lots"], close[o["ticker"]])} for o in orders]
-    for o in show:
-        stop = f", stop {o['stop']:.0%} below the fill" if o["stop"] else ""
-        say(f"{'Would send' if dry else 'Order'}: {o['side']} {o['lots']:g} {'lots' if broker else 'units'} of {o['ticker']} for {o['part']}, "
-            f"about {o['value']:,.0f} {a['currency']}{stop}  [{o['id']}]")
-    if not orders:
-        say("No orders")
-    failed, day = 0, f"{session:%Y-%m-%d}"
-    if not dry:
-        save = lambda s: write_json("state.json", s)
-        save(state)
-        failed = send_orders(broker, orders, state, day, save, lambda r: add_row("orders.csv", ORDER_COLUMNS, r), warn)
-        a, held = broker.account(), broker.positions()
-        state.update(session=day, equity=a["equity"])
-        save(state)
-    return {"time": now(), "session": day, "dry": dry, "connected": bool(broker), "currency": a["currency"], "equity": a["equity"], "core": seen.core,
-            "filter_on": seen.filter_on, "ai_layer": bool(sys.get("ai_layer")), "call": seen.call, "regime": seen.regime, "line_days": sys["core"]["line_days"],
-            "sleeves": {n: {**d, "position": (state["sleeves"].get(n) or {}).get("position")} for n, d in seen.sleeves.items()},
-            "targets": targets, "orders": show, "positions": held, "alerts": warnings, "failed": failed}
+    return seen, {t: float(b["close"].iloc[-1]) for t, b in data.items()}
 
 
 def connect():
@@ -433,7 +522,7 @@ def connect():
     return Broker()
 
 
-def dry_run(as_of=None, offline=False, say=print) -> dict:
+def dry_run(as_of=None, offline=False, say=print, force=None) -> dict:
     broker = None
     if not offline:
         try:
@@ -442,7 +531,7 @@ def dry_run(as_of=None, offline=False, say=print) -> dict:
             if not as_of:
                 raise Stop(f"{e}. Without MT5, add --as-of and a date", alert=False) from None
             say(f"MT5: {e}")
-    return work(broker, True, as_of, say)
+    return work(broker, True, as_of, say, force)
 
 
 def real_run() -> int:
@@ -456,16 +545,18 @@ def real_run() -> int:
     try:
         with Lock():
             try:
+                step("connecting to MT5")
                 done = work(connect(), False, None, print)
                 write_json("last_run.json", done)
                 row |= {"result": "orders failed" if done["failed"] else "ok", "core": done["core"], "ai_call": done["call"],
-                        "orders": len(done["orders"]), "failed": done["failed"], "equity": round(done["equity"], 2)}
+                        "orders": len(done["orders"]), "failed": done["failed"], "equity": round(done["equity"], 2), "at_close": round(done["at_close"], 2)}
+                tell(alerts.evening(done))
             except Stop as e:
                 row["result"] = f"stopped: {e}"
-                alert(str(e)) if e.alert else print(e)
+                alert(f"the run stopped at: {STEP['now']}. {e}") if e.alert else print(e)
             except Exception as e:                       # anything else must be seen too
                 row["result"] = f"crashed: {type(e).__name__}: {e}"
-                alert(f"the run crashed ({type(e).__name__}: {e})")
+                alert(f"the run crashed at: {STEP['now']} ({type(e).__name__}: {e})")
             add_row("runs.csv", RUN_COLUMNS, row)
             live_page.refresh()
     except Stop as e:
@@ -478,13 +569,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--as-of", help="a finished trading day, like 2026-12-11. Only with --dry-run")
+    ap.add_argument("--force", choices=limits.FORCE, help="show what this risk limit would change. Only with --dry-run")
     args = ap.parse_args()
-    if args.as_of and not args.dry_run:
-        ap.error("--as-of only works with --dry-run")
+    if (args.as_of or args.force) and not args.dry_run:
+        ap.error("--as-of and --force only work with --dry-run")
     if not args.dry_run:
         raise SystemExit(real_run())
     try:
-        dry_run(args.as_of)
+        dry_run(args.as_of, force=args.force)
     except (Stop, RuntimeError) as e:
         raise SystemExit(f"Stopped: {e}")
 

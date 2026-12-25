@@ -146,6 +146,16 @@ class Broker:
         deals = [d for d in self.mt5.history_deals_get(position=ticket) or () if d.entry != self.mt5.DEAL_ENTRY_IN]
         return float(deals[-1].price) if deals and all(d.reason == STOP_FILLED for d in deals) else None
 
+    def deals(self, since) -> list:
+        """Every fill of the bot since that day, stops included, with HFM's server day."""
+        rows = self.mt5.history_deals_get(pd.Timestamp(since).to_pydatetime() - timedelta(days=1), datetime.now() + timedelta(days=2))
+        if rows is None:
+            raise RuntimeError(f"MT5 didn't give the deal history: {self.mt5.last_error()}")
+        tickers = {v: k for k, v in self.names.items()}
+        return [{"date": pd.Timestamp(d.time, unit="s").normalize(), "order": d.order, "position": d.position_id, "magic": d.magic,
+                 "side": "buy" if d.type == self.mt5.DEAL_TYPE_BUY else "sell", "ticker": tickers.get(d.symbol, d.symbol),
+                 "lots": float(d.volume), "price": float(d.price), "stop": d.reason == STOP_FILLED} for d in rows if ours(d)]
+
     def placed(self, order: dict) -> bool:
         """Whether an order with this id is already in the account or its last few days of history."""
         now = datetime.now(timezone.utc)

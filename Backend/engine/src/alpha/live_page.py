@@ -1,5 +1,5 @@
 """
-The dashboard's 08_live section, and the "today" panel at the top of the overview.
+The dashboard's 08_live and 10_fed sections, and the "today" panel at the top of the overview.
 
     python -m alpha.live_page
 
@@ -14,6 +14,7 @@ import runpy
 
 import pandas as pd
 
+from alpha import limits
 from alpha import settings as cfg
 from alpha.overview import save_section
 
@@ -66,7 +67,10 @@ def section(d: dict, real: bool, runs: list) -> list:
            f"<tr><td>AI call</td><td>{html.escape(d['call'])}. The AI layer is {'on' if d['ai_layer'] else 'off'}.</td></tr>"]
     out += [f"<tr><td>{html.escape(n)}</td><td>{html.escape(state(s))}, {does[s['action']]}</td></tr>" for n, s in d["sleeves"].items()]
     out += [f"<tr><td>Alert</td><td>{html.escape(a)}</td></tr>" for a in d["alerts"]]
-    out += ['</tbody></table><p class="sub small">Every ticker at its last close</p>',
+    from alpha import bot
+    out += ['</tbody></table><p class="sub small">Risk limits</p><table class="settings"><tbody>',
+            *(f"<tr><td>{a}</td><td>{html.escape(b)}</td></tr>" for a, b in limits.rows(bot.read_state(), limits.pause_line(), limits.tested_fall())),
+            '</tbody></table><p class="sub small">Every ticker at its last close</p>',
             table(["Ticker", "Side", "Close", f"{d['line_days']}-day line", "Volatility"],
                   [[r["ticker"], "above" if r["above"] else "below", f"{r['close']:,.2f}", f"{r['line']:,.2f}", "wild" if r["wild"] else "calm"]
                    for r in d["regime"]], "No prices."),
@@ -95,6 +99,8 @@ def refresh():
     d, real = snapshot()
     runs = last_runs()
     save_section("08_live", section(d, real, runs))
+    from alpha import fed_check
+    fed_check.save_page()
     top = cfg.HOME / "dashboard" / "sections" / "00_overview.html"
     if top.exists():
         save_section("00_overview", [today(d, real, runs) + MARK.sub("", top.read_text(encoding="utf-8"))])

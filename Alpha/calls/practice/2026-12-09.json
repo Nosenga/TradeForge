@@ -1,0 +1,10 @@
+{
+ "statement_date": "2026-12-09",
+ "saved_at": "2026-12-25T04:24:44-05:00",
+ "action": "hold",
+ "days": 0,
+ "reason": "The move from holding rates to raising them with a firm pledge to return inflation to goal argues against adding gold exposure, but with inflation still elevated, uncertainty high and growth strong, the statements give no clear enough edge to override the core's current XAUUSD position.",
+ "model": "Claude Sonnet 5.6",
+ "pass": "hidden",
+ "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+}

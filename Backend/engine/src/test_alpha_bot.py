@@ -8,7 +8,7 @@ import pytest
 
 import mt5_executor
 import risk_guard
-from alpha import account, bot, broker, live_page, morning, prices, signals, system, vix
+from alpha import account, bot, broker, limits, live_page, morning, prices, signals, system, vix
 from alpha import settings as cfg
 
 HAVE_PRICES = cfg.PRICES.exists() and vix.FILE.exists()
@@ -81,7 +81,8 @@ def seen(core="USA100", **sleeves):
 
 
 def orders_for(look, state, equity=100_000.0, last=None, **rules):
-    return bot.plan_orders({**RULES, **rules}, look, state, equity, last, CLOSE, SPECS, DAY)
+    limit, _ = limits.check({**state, "equity": last}, equity, 0.25, None)
+    return bot.plan_orders({**RULES, **rules}, look, state, equity, CLOSE, SPECS, DAY, limit=limit)
 
 
 ENTER = {"USA500 dip-buy": {"action": "enter", "signal": "2026-12-11"}}
@@ -153,15 +154,15 @@ def test_core_switch_drift_and_no_change():
 
 
 def test_after_a_3_percent_fall_no_new_sleeve_trades():
-    orders, _, alerts = orders_for(enter(), bot.empty_state(1), last=104_000.0)
-    assert [o["part"] for o in orders] == ["core"] and "no new sleeve" in alerts[0]
+    orders, _, _ = orders_for(enter(), bot.empty_state(1), last=104_000.0)
+    assert [o["part"] for o in orders] == ["core"]
 
 
 # ------------------------------------------------------------------ orders
 
 def go(b, state, look):
     log, warned = [], []
-    orders, _, _ = bot.plan_orders(RULES, look, state, b.equity, state["equity"], CLOSE, SPECS, DAY)
+    orders, _, _ = bot.plan_orders(RULES, look, state, b.equity, CLOSE, SPECS, DAY)
     failed = bot.send_orders(b, orders, state, DAY, lambda s: None, log.append, warned.append)
     return failed, log, warned
 
@@ -240,6 +241,7 @@ def home(tmp_path, monkeypatch):
     """The bot at 01:30 HFM time on Monday 14 December 2026, with its files in a temporary folder."""
     b = Pretend()
     monkeypatch.setattr(bot, "LOGS", tmp_path)
+    monkeypatch.setattr(limits, "PAUSE", tmp_path / "PAUSE")
     monkeypatch.setattr(bot, "connect", lambda: b)
     monkeypatch.setattr(broker, "server_now", lambda: pd.Timestamp(f"{DAY} 01:30"))
     monkeypatch.setattr(vix, "live", lambda need: vix.load(need))
@@ -255,7 +257,7 @@ def test_the_real_run_trades_once_and_a_dry_run_changes_nothing(home):
     out = bot.dry_run(say=said.append)
     assert out["orders"][0]["ticker"] == "XAUUSD" and not home.sent and not list(home.folder.iterdir())
     assert bot.real_run() == 0 and [o["ticker"] for o in home.sent] == ["XAUUSD"]
-    assert {f.name for f in home.folder.iterdir()} == {"state.json", "orders.csv", "runs.csv", "last_run.json"}
+    assert {f.name for f in home.folder.iterdir()} == {"state.json", "orders.csv", "runs.csv", "last_run.json", "rules.jsonl"}
     assert bot.real_run() == 0 and len(home.sent) == 1 and len(pd.read_csv(home.folder / "runs.csv")) == 2
 
 

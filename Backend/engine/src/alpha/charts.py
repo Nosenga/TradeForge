@@ -47,7 +47,7 @@ def line_chart(series: dict, colors: dict, unit="$", shade=None, height=H, bands
     for k in range(5):
         i = round(k * (len(days) - 1) / 4)
         anchor = "start" if k == 0 else "end" if k == 4 else "middle"
-        out.append(f'<text x="{x(i):.1f}" y="{height - 6}" text-anchor="{anchor}">{days[i]:%b %Y}</text>')
+        out.append(f'<text x="{x(i):.1f}" y="{height - 6}" text-anchor="{anchor}">{days[i].strftime("%b %Y" if len(days) > 100 else "%d %b")}</text>')
     for name, v in series.items():
         pts = " ".join(f"{x(i):.1f},{y(p):.1f}" for i, p in enumerate(v))
         out.append(f'<polyline points="{pts}" stroke="{colors[name]}"/>')
@@ -95,7 +95,7 @@ def area_chart(shares, colors: dict, shade=None) -> str:
     for k in range(5):
         i = round(k * (len(days) - 1) / 4)
         anchor = "start" if k == 0 else "end" if k == 4 else "middle"
-        out.append(f'<text x="{x(i):.1f}" y="{H - 6}" text-anchor="{anchor}">{days[i]:%b %Y}</text>')
+        out.append(f'<text x="{x(i):.1f}" y="{H - 6}" text-anchor="{anchor}">{days[i].strftime("%b %Y" if len(days) > 100 else "%d %b")}</text>')
     data = {"days": [f"{d:%d %b %Y}" for d in days], "left": LEFT, "right": W - RIGHT, "w": W, "unit": "%",
             "series": {n: [round(float(v), 1) for v in shares[n]] for n in shares}}
     return (f'<div class="chart" data-chart="{html.escape(json.dumps(data, separators=(",", ":")))}">'
