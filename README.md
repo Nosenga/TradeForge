@@ -256,6 +256,8 @@ TradeForge/
 │   ├── strategy-comparison.md         # Output of compare_strategies.py
 │   └── strategy-holdout.md            # Output of holdout_strategies.py
 │
+├── start_tradeforge.bat              # Starts backend + frontend together
+├── start_tradeforge.py               # What the .bat runs
 └── README.md
 ```
 
@@ -296,6 +298,16 @@ copy .env.example .env.local    # points the UI at http://127.0.0.1:8001
 npm install
 npm run dev
 ```
+
+### Start Everything Together
+
+Once both parts are set up, one command starts the backend and the frontend and opens the site when they are ready:
+
+```powershell
+.\start_tradeforge.bat
+```
+
+You can also double-click `start_tradeforge.bat`. It uses the `python` on your PATH, so that Python needs the packages from `requirements.txt`. If you installed them in the virtual environment above, run `Backend\engine\venv\Scripts\python.exe start_tradeforge.py` instead. Press **Ctrl+C** to stop both. Starting the backend also starts any bots that were left running.
 
 The frontend is at **http://localhost:5173** and the interactive API docs at **http://127.0.0.1:8001/docs**.
 
