@@ -55,6 +55,13 @@ def magic(part: str) -> int:
     return MAGIC + zlib.crc32(part.encode()) % 1_000_000
 
 
+def on_grid(price: float, info) -> float:
+    """`price` rounded down to a price that HFM accepts. USA30 is quoted with 2 decimals, but its price moves in bigger steps,
+    and an order or a stop between two steps is refused as an invalid price."""
+    step = info.trade_tick_size or 10 ** -info.digits
+    return round(math.floor(price / step + 1e-6) * step, info.digits)
+
+
 def ours(row) -> bool:
     """Whether the bot placed this position or order."""
     return MAGIC <= row.magic < MAGIC + 1_000_000
@@ -192,12 +199,12 @@ class Broker:
             return None, f"{self.mt5.last_error()}"
         return (r, "") if r.retcode in DONE else (None, f"{r.retcode} {r.comment}")
 
-    def send(self, order: dict) -> dict:
-        """One market order. A buy opens a position, a sell closes one or part of it."""
+    def request(self, order: dict) -> tuple:
+        """(what MT5 is asked for one market order, what's wrong)."""
         mt5, name = self.mt5, self.names[order["ticker"]]
         info, tick, why = self.quote(name)
         if why:
-            return {"ok": False, "why": why}
+            return None, why
         buy = order["side"] == "buy"
         request = {"action": mt5.TRADE_ACTION_DEAL, "symbol": name, "volume": order["lots"],
                    "type": mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL, "price": tick.ask if buy else tick.bid,
@@ -207,6 +214,24 @@ class Broker:
             request["position"] = order["ticket"]
         elif order.get("stop"):
             request["sl"] = self.stop_price(order["ticker"], tick.ask, order["stop"])
+        return request, ""
+
+    def check(self, order: dict) -> str:
+        """Ask MT5 whether it would take this order now, without sending it. Returns what's wrong, or an empty text."""
+        request, why = self.request(order)
+        if why:
+            return why
+        r = self.mt5.order_check(request)
+        if r is None:
+            return f"{self.mt5.last_error()}"
+        return "" if r.retcode in (0, *DONE) else f"{r.retcode} {r.comment}"
+
+    def send(self, order: dict) -> dict:
+        """One market order. A buy opens a position, a sell closes one or part of it."""
+        buy = order["side"] == "buy"
+        request, why = self.request(order)
+        if why:
+            return {"ok": False, "why": why}
         r, why = self._send(request)
         if r is None:
             return {"ok": False, "why": why}
@@ -227,9 +252,8 @@ class Broker:
         return None
 
     def stop_price(self, ticker: str, price: float, share: float) -> float:
-        """`share` below `price`, rounded down to the ticker's smallest step."""
-        digits = self.mt5.symbol_info(self.names[ticker]).digits
-        return math.floor(price * (1 - share) * 10 ** digits + 1e-6) / 10 ** digits
+        """`share` below `price`, rounded down to a price that HFM accepts."""
+        return on_grid(price * (1 - share), self.mt5.symbol_info(self.names[ticker]))
 
     def set_stop(self, ticker: str, ticket: int, level: float) -> str:
         """Put a position's stop at `level`. Returns what went wrong, or an empty text."""
@@ -246,12 +270,13 @@ class Broker:
         info, tick, why = self.quote(name)
         if why:
             return f"failed: {why}"
-        today_only = info.expiration_mode & 2
+        today_only, price = info.expiration_mode & 2, on_grid(tick.bid / 2, info)
         r, why = self._send({"action": mt5.TRADE_ACTION_PENDING, "symbol": name, "volume": info.volume_min, "type": mt5.ORDER_TYPE_BUY_LIMIT,
-                             "price": round(tick.bid / 2, info.digits), "magic": magic("test"), "comment": "ALPHA test",
+                             "price": price, "magic": magic("test"), "comment": "ALPHA test",
                              "type_time": mt5.ORDER_TIME_DAY if today_only else mt5.ORDER_TIME_GTC, "type_filling": mt5.ORDER_FILLING_RETURN})
         if r is None:
-            return f"failed: {why}"
+            return (f"failed: {why} (asked {price:.{info.digits}f}, bid {tick.bid:.{info.digits}f}, ask {tick.ask:.{info.digits}f}, "
+                    f"price step {info.trade_tick_size:g}, {info.digits} decimals)")
         seen = [o for o in self.open_orders() if o["ticket"] == r.order]
         for o in seen:
             print(f"In the account: order {o['ticket']}, buy {o['lots']:g} lots of {o['symbol']} at {o['price']:,.2f}")

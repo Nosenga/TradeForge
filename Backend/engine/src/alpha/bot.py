@@ -469,6 +469,10 @@ def work(broker, dry: bool, as_of, say, force=None) -> dict:
         why = f" (changed by: {o['limit']})" if o["limit"] else ""
         say(f"{'Would send' if dry else 'Order'}: {o['side']} {o['lots']:g} {'lots' if broker else 'units'} of {o['ticker']} for {o['part']}, "
             f"about {o['value']:,.0f} {a['currency']}{stop}{why}  [{o['id']}]")
+    if dry and broker and not as_of:
+        for o in orders:
+            wrong = broker.check(o)
+            say(f"MT5 check: it would {f'REFUSE this now: {wrong}' if wrong else 'take this order now'}  [{o['id']}]")
     for o in blocked:
         say(f"Not sent because of {o['limit']}: {o['side']} {o['lots']:g} {'lots' if broker else 'units'} of {o['ticker']} for {o['part']}")
     if not orders:

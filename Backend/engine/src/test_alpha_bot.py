@@ -47,6 +47,9 @@ class Pretend:
     def spec(self, ticker):
         return SPECS[ticker]
 
+    def check(self, order):
+        return "10015 Invalid price" if order["ticker"] in self.refuse else ""
+
     def placed(self, order):
         return (order["part"], order["id"]) in self.ids
 
@@ -259,6 +262,11 @@ def test_the_real_run_trades_once_and_a_dry_run_changes_nothing(home):
     said = []
     out = bot.dry_run(say=said.append)
     assert out["orders"][0]["ticker"] == "XAUUSD" and not home.sent and not list(home.folder.iterdir())
+    assert any(x.startswith("MT5 check: it would take this order now") for x in said)
+    home.refuse = {"XAUUSD"}
+    bot.dry_run(say=said.append)
+    assert "REFUSE this now: 10015 Invalid price" in said[-1] and not home.sent
+    home.refuse = set()
     assert bot.real_run() == 0 and [o["ticker"] for o in home.sent] == ["XAUUSD"]
     assert {f.name for f in home.folder.iterdir()} == {"state.json", "seen_prices.csv", "orders.csv", "runs.csv", "last_run.json", "rules.jsonl"}
     assert bot.real_run() == 0 and len(home.sent) == 1 and len(pd.read_csv(home.folder / "runs.csv")) == 2
@@ -326,6 +334,7 @@ class FakeMT5:
     def __init__(self):
         self.calc_mode, self.names = 3, {"USA30", "USA100", "USA500", "XAUUSD", "#BTCUSD"}
         self.asked, self.held, self.waiting, self.history, self.mode, self.contract, self.quiet = [], [], [], [], 0, 1.0, 0
+        self.step, self.price = 0.01, 100.0
 
     def terminal_info(self):
         return object()
@@ -341,7 +350,7 @@ class FakeMT5:
         return True
 
     def symbol_info(self, name):
-        return types.SimpleNamespace(visible=True, digits=2, filling_mode=2, expiration_mode=15, trade_tick_size=0.01, trade_tick_value=0.01,
+        return types.SimpleNamespace(visible=True, digits=2, filling_mode=2, expiration_mode=15, trade_tick_size=self.step, trade_tick_value=0.01,
                                      volume_min=0.1, volume_step=0.1, volume_max=50.0, trade_contract_size=1.0, trade_calc_mode=self.calc_mode) if name in self.names else None
 
     def order_calc_profit(self, action, name, lots, bought, sold):
@@ -349,7 +358,7 @@ class FakeMT5:
 
     def symbol_info_tick(self, name):
         self.quiet -= 1
-        return types.SimpleNamespace(bid=100.0, ask=100.5) if self.quiet < 0 else None
+        return types.SimpleNamespace(bid=self.price, ask=self.price + 0.5) if self.quiet < 0 else None
 
     def positions_get(self, **_):
         return tuple(self.held)
@@ -360,8 +369,17 @@ class FakeMT5:
     def history_orders_get(self, *_):
         return tuple(self.history)
 
+    def order_check(self, r):
+        return types.SimpleNamespace(retcode=10015 if self.off(r) else 0, comment="Invalid price" if self.off(r) else "Done")
+
+    def off(self, r):
+        """HFM refuses a price or stop between two steps."""
+        return any(abs(r[k] / self.step - round(r[k] / self.step)) > 1e-6 for k in ("price", "sl") if k in r and (k == "sl" or r["action"] == self.TRADE_ACTION_PENDING))
+
     def order_send(self, r):
         self.asked.append(r)
+        if self.off(r):
+            return types.SimpleNamespace(retcode=10015, comment="Invalid price")
         if r["action"] == self.TRADE_ACTION_PENDING:
             self.waiting = [types.SimpleNamespace(ticket=3, symbol=r["symbol"], volume_current=r["volume"], price_open=r["price"], magic=r["magic"])]
         if r["action"] == self.TRADE_ACTION_REMOVE:
@@ -412,6 +430,30 @@ def test_no_order_leaves_for_a_real_account_or_with_the_switch_off(mt5, monkeypa
 def test_the_test_order_is_far_away_and_canceled(mt5):
     assert broker.Broker().test_order("USA30") == "placed and canceled"
     assert mt5.asked[0]["price"] == 50.0 and mt5.asked[0]["volume"] == 0.1 and not mt5.waiting
+
+
+def test_prices_and_stops_land_on_hfms_price_steps(mt5):
+    mt5.step, mt5.price = 1.0, 48777.7                       # USA30 has 2 decimals, but moves a whole point at a time
+    b = broker.Broker()
+    assert b.test_order("USA30") == "placed and canceled" and mt5.asked[0]["price"] == 24388.0
+    mt5.step, mt5.price = 0.1, 7432.71                       # half a step too low is a stop that HFM refuses
+    o = {"id": "x", "part": "USA500 dip-buy", "side": "buy", "ticker": "USA500", "lots": 2.0, "stop": 0.08}
+    assert b.check(o) == "" and b.send(o)["ok"] and mt5.asked[-1]["sl"] == 6838.5
+    assert b.set_stop("USA500", 3, b.stop_price("USA500", 7433.21, 0.08)) == ""
+    assert b.set_stop("USA500", 3, 6838.55) == "10015 Invalid price"
+
+
+def test_a_refused_test_order_says_what_was_asked(mt5):
+    mt5.off = lambda r: True
+    assert "10015 Invalid price (asked 50.00, bid 100.00, ask 100.50, price step 0.01, 2 decimals)" in broker.Broker().test_order("USA30")
+
+
+def test_a_check_sends_nothing(mt5):
+    b = broker.Broker()
+    o = {"id": "x", "part": "core", "side": "buy", "ticker": "XAUUSD", "lots": 0.2}
+    assert b.check(o) == "" and "no symbol" in b.check({**o, "ticker": "GER40"}) and not mt5.asked
+    mt5.off = lambda r: True
+    assert b.check(o) == "10015 Invalid price" and not mt5.asked
 
 
 def test_trades_the_bot_did_not_place_are_left_alone(mt5):
