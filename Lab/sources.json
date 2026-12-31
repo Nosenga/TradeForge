@@ -1,0 +1,30 @@
+{
+ "searches": [
+  "candle range theory CRT trading strategy exact entry stop target rules",
+  "gold XAUUSD intraday trading strategy exact rules backtest results",
+  "Nasdaq 100 opening range breakout strategy rules backtest",
+  "bitcoin intraday trading strategy rules backtest hourly",
+  "order flow absorption intraday strategy rules backtest",
+  "liquidity sweep reversal strategy rules backtest results",
+  "silver XAGUSD day trading strategy rules backtest",
+  "USDJPY intraday momentum strategy rules backtest",
+  "London session breakout strategy gold rules win rate backtest",
+  "New York session reversal strategy index futures rules backtest",
+  "intraday mean reversion strategy RSI Bollinger rules backtest",
+  "intraday trend following strategy exact rules day trading paper",
+  "volatility contraction breakout day trading strategy rules backtest",
+  "time of day effect gold intraday returns strategy",
+  "first hour range failed breakout strategy rules backtest",
+  "multi timeframe trend pullback day trading strategy rules backtest"
+ ],
+ "feeds": [
+  "https://quantifiedstrategies.substack.com/feed",
+  "https://quantpedia.com/feed/",
+  "https://robotwealth.com/feed/"
+ ],
+ "listings": [
+  "https://www.mql5.com/en/articles/trading_systems",
+  "https://www.mql5.com/en/articles/strategy_tester"
+ ],
+ "arxiv": "cat:q-fin.TR AND (abs:intraday OR abs:\"day trading\")"
+}

@@ -42,14 +42,14 @@ const Classic: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">Classic</h1>
+        <h1 className="text-3xl sm:text-4xl font-bold text-text-primary">Trade<span className="gradient-text">Forge</span> Classic</h1>
         <p className="text-sm text-text-secondary mt-1">The first TradeForge. Everything here still works.</p>
       </div>
       <section className="glass p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {state ? (
           <>
             <div>
-              <h2 className="text-base font-bold text-text-primary">Old bots are {state.on ? 'on' : 'off'}</h2>
+              <h2 className="text-base font-bold text-text-primary flex items-center gap-3">{state.on ? <span className="tf-ping text-trade-green" /> : <span className="w-2 h-2 rounded-full bg-text-tertiary/50" />}Old bots are {state.on ? 'on' : 'off'}</h2>
               <p className="text-sm text-text-secondary mt-1">
                 {state.on ? `${state.started} of ${state.bots} bots are started and can open trades${state.mt5 ? `, ${state.mt5} of them in MT5` : ''}.`
                   : 'Your old bots can\'t open trades. Trades that are already open are still managed.'}
@@ -59,10 +59,10 @@ const Classic: React.FC = () => {
           </>
         ) : <p className={error ? 'text-sm text-trade-red' : 'text-sm text-text-secondary'}>{error || 'Checking the bots…'}</p>}
       </section>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 tf-in">
         {PAGES.map(({ path, label, about, icon: Icon }) => (
-          <Link key={path} to={path} className="glass p-5 flex items-start gap-3 hover:border-trade-blue/50 transition">
-            <Icon className="w-5 h-5 text-trade-blue mt-0.5 shrink-0" />
+          <Link key={path} to={path} className="glass tf-lift p-5 flex items-start gap-4">
+            <span className="w-10 h-10 rounded-xl bg-trade-blue/10 text-trade-blue flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></span>
             <span><span className="block font-bold text-text-primary">{label}</span><span className="block text-sm text-text-secondary mt-0.5">{about}</span></span>
           </Link>
         ))}

@@ -153,13 +153,16 @@ def test_wrong_broker_value_gives_the_smaller_lot():
 
 @pytest.fixture
 def lab_folder(tmp_path, monkeypatch):
-    from lab import data
+    from lab import ai, data
     monkeypatch.setattr(data, "LAB", tmp_path)
     monkeypatch.setattr(dd, "_lab_started", 0.0)
+    monkeypatch.setattr(ai, "ENV", tmp_path / "none")                      # never the owner's real keys
+    for k in ai.FROM_FILE:
+        monkeypatch.delenv(k, raising=False)
     return data
 
 
-def test_the_lab_looks_after_itself(lab_folder):
+def test_the_lab_looks_after_itself(lab_folder, monkeypatch):
     ago = lambda **k: (NOW - timedelta(**k)).isoformat()                    # noqa: E731
     res = lambda full, upd: lab_folder.write_json("results.json", {"updated": upd, "full": full, "tests": []})       # noqa: E731
     assert dd.lab_due(NOW) is None                                         # nothing there yet: the owner starts it
@@ -172,6 +175,11 @@ def test_the_lab_looks_after_itself(lab_folder):
     lab_folder.write_json("auto.json", {"last": ago(days=2), "retry": True})
     assert dd.lab_due(NOW) == ("find",)                                    # nothing could be read last time: try again
     lab_folder.write_json("auto.json", {"last": ago(days=2), "retry": False})
+    lab_folder.write_json("auto.json", {"last": ago(days=2), "note": "No AI key is set, so no pages were read"})
+    assert dd.lab_due(NOW) is None
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    assert dd.lab_due(NOW) == ("find",)                                    # a key was added: search now, not next week
+    monkeypatch.delenv("GROQ_API_KEY")
     res(ago(days=3), ago(hours=30))
     assert dd.lab_due(NOW) == ("test", "--forward")
 
@@ -207,3 +215,12 @@ def test_a_pasted_strategy_needs_a_key_and_never_becomes_an_option(lab_folder, m
     dd.lab_read(dd.ReadBody(text="--no-search buy the break of the high"), {"id": 1})
     assert seen[0] == ("read", "--link=https://example.com/a")
     assert seen[1][1].startswith("--text=") and (lab_folder.LAB / "data" / "pasted.txt").read_text().startswith("--no-search")
+
+
+def test_live_prices_count_hand_trades_only(monkeypatch):
+    import mt5_executor
+    ticks = {"XAUUSD": NS(bid=3700.5), "BTCUSD": NS(bid=0.0)}
+    mt5 = NS(symbol_info_tick=ticks.get, positions_get=lambda: [NS(magic=0, profit=50.0, swap=-1.5), NS(magic=771000001, profit=900.0, swap=0.0)])
+    monkeypatch.setattr(mt5_executor, "ensure_connected", lambda: mt5)
+    monkeypatch.setattr(mt5_executor, "broker_symbol", lambda s: s)
+    assert dd.live({"id": 1}) == {"prices": {"XAUUSD": 3700.5}, "floating": 48.5, "open": 1}

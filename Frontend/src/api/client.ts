@@ -136,6 +136,7 @@ export const mt5 = {
 // Day Desk: today's plan, lot size, journal and strategy lab (MT5 owner only)
 export const desk = {
   today: () => api.get('/api/v1/desk/today'),
+  live: () => api.get('/api/v1/desk/live'),
   saveSettings: (data: object) => api.put('/api/v1/desk/settings', data),
   lot: (data: { symbol: string; side: string; stop: number; split: string; entry?: number }) => api.post('/api/v1/desk/lot', data),
   journal: (days: number = 90) => api.get(`/api/v1/desk/journal?days=${days}`),

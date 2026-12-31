@@ -476,6 +476,20 @@ def today(user: dict = Depends(require_owner)):
     return out
 
 
+@router.get("/live")
+def live(user: dict = Depends(require_owner)):
+    """Prices and the open result, for the moving parts of the page. Light: no candles, no history, no database."""
+    import mt5_executor
+    try:
+        mt5 = mt5_executor.ensure_connected()
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    ticks = {s: mt5.symbol_info_tick(mt5_executor.broker_symbol(s)) for s in SYMBOLS}
+    mine = [p for p in (mt5.positions_get() or ()) if p.magic == 0]
+    return {"prices": {s: t.bid for s, t in ticks.items() if t and t.bid},
+            "floating": round(sum(p.profit + p.swap for p in mine), 2), "open": len(mine)}
+
+
 class SettingsIn(BaseModel):
     goal: float = Field(..., ge=0, le=10_000_000)
     goal_currency: str = Field("ZAR", pattern="^[A-Z]{3}$")
@@ -609,6 +623,8 @@ def lab_results(user: dict = Depends(require_owner)):
     res["frozen"] = [f for f in res["frozen"] if f["recipe"] in known]
     diary, routine = data.read_json("finder.json", {}), data.read_json("auto.json", {})
     running = _lab is not None and _lab.poll() is None
+    if ai.services() and (diary.get("note") or "").startswith("No AI key"):
+        diary["note"] = "Your AI key is found. The first search hasn't run yet."
     keep = ("name", "source", "url", "about", "kind", "missing")
     return {**res, "pass_mark": judge.pass_mark(res["exams"]),
             "recipes": {k: {x: v[x] for x in keep} for k, v in known.items()},
@@ -753,7 +769,9 @@ def lab_due(now=None):
     if older(res.get("full") or max((t["tested"] for t in res["tests"] if t.get("tested")), default=None), days=30):
         return ("test",)
     routine = data.read_json("auto.json", {})
-    if older(routine.get("last"), days=1 if routine.get("retry") else 7):
+    from lab import ai
+    key_added = (routine.get("note") or "").startswith("No AI key") and ai.services()
+    if key_added or older(routine.get("last"), days=1 if routine.get("retry") else 7):
         return ("find",)
     return ("test", "--forward") if older(res["updated"], hours=24) else None
 

@@ -11,7 +11,7 @@ Everything here is free and runs on your PC. Claude isn't needed for any of it.
    GEMINI_API_KEY=your key
    GROQ_API_KEY=your key
    ```
-3. Restart `start_tradeforge.bat`. **Strategy lab** now says which service reads the pages.
+3. Save the file and refresh the **Strategy lab** page. It now says which service reads the pages, and the first search starts by itself. You don't need to restart.
 
 Never add a card to these accounts. On a free plan they simply stop when the daily limit is used up. The AI only gets the text of public web pages, never your account, balance or trades. Free plans may use that text to improve their products.
 
@@ -39,18 +39,19 @@ Most ideas will fail. That is the lab doing its job.
 - **What it searches for:** edit `Lab/sources.json` (it appears after the first round). `searches` holds the search phrases; 4 are used each week. `feeds` holds blog feeds.
 - **Test one strategy now:** paste a link, or a video's transcript, in the box on the Strategy lab page. Reading a transcript works better than a link to the video.
 - **Remove a found strategy:** delete its block in `Lab/ideas.json`.
-- **More searches:** a free key from https://tavily.com as `TAVILY_API_KEY` raises the search limit. It works without one.
+- **Web search:** add a free key from https://tavily.com as `TAVILY_API_KEY` (no card). Without it the search is often full. The blogs, MQL5 and arXiv are read either way.
 - **Pick the AI model yourself:** `LAB_GEMINI_MODEL=` or `LAB_GROQ_MODEL=` in `.env`. Normally leave this out: it picks the newest free model by itself.
 - **A model on your own PC:** install Ollama, download a model, add `LAB_OLLAMA=true`. Slower, but no key and no limit.
 
 ## When something goes wrong
 | You see | Do this |
 |---|---|
-| "No AI key is set" | Add a key to `.env` and restart |
+| "No AI key is set" | Add a key to `Backend/engine/.env` and save it |
 | "the key was refused" | Make a new key on the same page and replace the old one |
 | "No AI service answered" | The free limit is probably used up. It tries again tomorrow by itself |
 | "None of the sources could be reached" | Check your internet. It tries again tomorrow by itself |
 | "The last run stopped with an error" | Read the red text in the backend window, then see below |
+| "web search has no room" | Add the free `TAVILY_API_KEY`, see above |
 | MT5 can't be read | Open MT5, check `MT5_LOGIN`, `MT5_PASSWORD` and `MT5_SERVER` in `.env`. HFM demos can expire: open a new one and update these three lines |
 | "Skipped a damaged idea" | A block in `Lab/ideas.json` was edited wrongly. Fix or delete it |
 

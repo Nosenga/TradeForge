@@ -106,5 +106,130 @@
   "source": "Combined by the lab from: 20-candle breakout, closed the same day",
   "found": "2026-12-31T15:10+00:00",
   "missing": []
+ },
+ {
+  "id": "web_1accb9a04a",
+  "kind": "web",
+  "name": "VWAP Pullback Long",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "day_average_cross"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "r",
+    "x": 2.0
+   },
+   "breakeven": null,
+   "exit": "16:45",
+   "per_day": 1
+  },
+  "url": "https://www.forexexperts.com/article/intraday-momentum-tactics-order-flow-vwap-institutional-footprints",
+  "quote": "Enter when a candle with favorable footprint closes back above the local micro\u2011profile high (or one tick above absorption).",
+  "missing": [
+   "footprint imbalance/absorption confirmation",
+   "exact VWAP band pullback condition",
+   "specific swing\u2011low stop distance in ticks",
+   "trend confirmation details (higher highs/lows on 5\u2011115m)",
+   "target based on prior structure"
+  ],
+  "source": "forexexperts.com: Intraday Momentum: VWAP, Order Flow & Footprints Guide",
+  "found": "2026-12-31T15:40+00:00"
+ },
+ {
+  "id": "web_84c3cf49ea",
+  "kind": "web",
+  "name": "rsi_11_long",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "rsi_extreme",
+    "n": 4,
+    "low": 11.0,
+    "tf": 15
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "17:00",
+   "per_day": 1
+  },
+  "url": "https://ctrader.com/zh/products/3138",
+  "quote": "* First buy position at RSI 11 \u2013 Take Profit 10 pips",
+  "missing": [
+   "stop",
+   "target"
+  ],
+  "source": "ctrader.com: RSI XAGUSD | Trend | Day trading | Trading robot for cTrader",
+  "found": "2026-12-31T15:46+00:00"
+ },
+ {
+  "id": "web_969b77fbda",
+  "kind": "web",
+  "name": "rsi_3_long",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "rsi_extreme",
+    "n": 4,
+    "low": 3.0,
+    "tf": 15
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "17:00",
+   "per_day": 1
+  },
+  "url": "https://ctrader.com/zh/products/3138",
+  "quote": "* Extreme level at RSI 3 \u2013 3 buy positions \u2013 Take Profit 30 pips",
+  "missing": [
+   "stop",
+   "target"
+  ],
+  "source": "ctrader.com: RSI XAGUSD | Trend | Day trading | Trading robot for cTrader",
+  "found": "2026-12-31T15:46+00:00"
+ },
+ {
+  "id": "mix_6aa765d114",
+  "kind": "mix",
+  "name": "20-candle breakout, closed the same day + with the day + with yesterday",
+  "rules": {
+   "entry": {
+    "type": "recipe",
+    "recipe": "donchian",
+    "settings": {
+     "stop": 2.5,
+     "tp": 2,
+     "session": "all"
+    }
+   },
+   "filters": [
+    {
+     "type": "day_direction"
+    },
+    {
+     "type": "yesterday_direction"
+    }
+   ]
+  },
+  "url": null,
+  "source": "Combined by the lab from: 20-candle breakout, closed the same day",
+  "found": "2026-12-31T15:50+00:00",
+  "missing": []
  }
 ]

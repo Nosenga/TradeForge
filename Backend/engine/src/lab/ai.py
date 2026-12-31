@@ -12,6 +12,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 
 import requests
 
@@ -23,11 +24,34 @@ SERVICES = {
 NOT_CHAT = re.compile(r"image|audio|tts|live|embed|vision|whisper|guard|robotics|native|orpheus|computer|safeguard|preview", re.I)
 
 
+ENV = Path(__file__).resolve().parents[2] / ".env"              # Backend/engine/.env
+FROM_FILE = ("GEMINI_API_KEY", "GROQ_API_KEY", "TAVILY_API_KEY", "LAB_OLLAMA", "LAB_GEMINI_MODEL", "LAB_GROQ_MODEL")
+_read = None
+
+
+def refresh():
+    """Take over AI settings added to .env while TradeForge was already running. Only these names, never logged."""
+    global _read
+    try:
+        changed = ENV.stat().st_mtime
+        if changed == _read:
+            return
+        from dotenv import dotenv_values
+        found = dotenv_values(ENV, encoding="utf-8-sig")
+    except (OSError, ImportError, UnicodeDecodeError):
+        return
+    _read = changed
+    for name in FROM_FILE:
+        if (found.get(name) or "").strip():
+            os.environ[name] = found[name].strip()
+
+
 class NoAI(RuntimeError):
     """No AI service can be used right now. The message is safe to show."""
 
 
 def services():
+    refresh()
     out = []
     for name, (_, env, _) in SERVICES.items():
         if (os.getenv("LAB_OLLAMA", "").lower() in ("1", "true", "yes")) if env is None else os.getenv(env, "").strip():

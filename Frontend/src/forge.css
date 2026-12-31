@@ -1,0 +1,89 @@
+/* TradeForge motion layer: the look shared with CryptoForge, ScalpForge and SignalForge, in TradeForge blue and purple.
+   Loaded after index.css. Nothing blurs over the moving background, because that would slow the page down. */
+
+/* ---------- background ---------- */
+body::before { animation: none; }              /* the old colour wash repainted the whole screen all the time */
+.tf-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+.tf-backdrop canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(0,0,0,.55), #000 85%); }
+.tf-backdrop i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; will-change: transform; }
+.tf-backdrop i:nth-child(1) { background: radial-gradient(circle, rgba(59,130,246,.17), transparent 62%); left: -25vmax; top: -30vmax; animation: tfBlob1 22s ease-in-out infinite alternate; }
+.tf-backdrop i:nth-child(2) { background: radial-gradient(circle, rgba(139,92,246,.17), transparent 62%); right: -28vmax; top: 0; animation: tfBlob2 26s ease-in-out infinite alternate; }
+.tf-backdrop i:nth-child(3) { background: radial-gradient(circle, rgba(0,230,118,.06), transparent 62%); left: 15vw; bottom: -40vmax; animation: tfBlob3 30s ease-in-out infinite alternate; }
+.tf-backdrop u { position: absolute; left: 0; right: 0; bottom: 0; height: 42vh; overflow: hidden; perspective: 600px; mask-image: linear-gradient(to top, #000, transparent); }
+.tf-backdrop u b { position: absolute; left: -50%; right: -50%; top: 0; height: 200%; transform-origin: 50% 0; will-change: transform;
+  background-image: linear-gradient(rgba(99,102,241,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,.12) 1px, transparent 1px);
+  background-size: 56px 56px; animation: tfGrid 3s linear infinite; }
+.tf-backdrop s { position: absolute; left: 0; right: 0; top: 0; height: 140px; will-change: transform;
+  background: linear-gradient(to bottom, transparent, rgba(99,102,241,.07), transparent); animation: tfScan 10s linear infinite; }
+@keyframes tfBlob1 { to { transform: translate3d(30vw, 22vh, 0) scale(1.2); } }
+@keyframes tfBlob2 { to { transform: translate3d(-26vw, 30vh, 0) scale(.85); } }
+@keyframes tfBlob3 { to { transform: translate3d(-18vw, -26vh, 0) scale(1.25); } }
+@keyframes tfGrid { from { transform: rotateX(60deg) translate3d(0, -56px, 0); } to { transform: rotateX(60deg); } }
+@keyframes tfScan { from { transform: translate3d(0, -140px, 0); } to { transform: translate3d(0, 110vh, 0); } }
+body.tf-still .tf-backdrop { display: none; }
+
+.tf-app .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(18, 18, 26, .88); }
+.tf-app > nav { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(11, 11, 12, .985); }
+.tf-app > main, .tf-app > footer { position: relative; z-index: 1; }
+
+/* ---------- navigation ---------- */
+.tf-app > nav::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(59,130,246,.8), rgba(139,92,246,.8), transparent); animation: tfEdge 4s ease-in-out infinite; }
+@keyframes tfEdge { 50% { opacity: .35; } }
+.tf-glide { position: absolute; bottom: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  box-shadow: 0 0 12px rgba(99,102,241,.8); transition: left .35s cubic-bezier(.2,.8,.2,1), width .35s cubic-bezier(.2,.8,.2,1); }
+
+/* ---------- cards ---------- */
+.tf-in > * { animation: tfIn .5s cubic-bezier(.2,.8,.2,1) backwards; }
+.tf-in > *:nth-child(2) { animation-delay: .06s; } .tf-in > *:nth-child(3) { animation-delay: .12s; }
+.tf-in > *:nth-child(4) { animation-delay: .18s; } .tf-in > *:nth-child(n+5) { animation-delay: .24s; }
+@keyframes tfIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.tf-lift { transition: transform .25s, border-color .25s, box-shadow .25s; }
+.tf-lift:hover { transform: translateY(-3px); border-color: rgba(99,102,241,.5); box-shadow: 0 16px 40px rgba(0,0,0,.5), 0 0 24px rgba(99,102,241,.14); }
+
+.tf-hero { position: relative; overflow: hidden; }
+.tf-hero::before { content: ''; position: absolute; left: 0; top: 0; width: 45%; height: 2px; background: linear-gradient(90deg, transparent, var(--mood), transparent); animation: tfSheen 5s linear infinite; }
+@keyframes tfSheen { from { transform: translateX(-100%); } to { transform: translateX(225%); } }
+.tf-hero[data-mood="GOAL"], .tf-hero[data-mood="GOAL_OPEN"] { box-shadow: 0 0 44px rgba(0,230,118,.14); }
+.tf-hero[data-mood="LIMIT"] { box-shadow: 0 0 44px rgba(255,61,87,.16); animation: tfShake .5s; }
+@keyframes tfShake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+/* ---------- numbers and bars ---------- */
+.tf-up { animation: tfUp 1s ease-out; } .tf-down { animation: tfDown 1s ease-out; }
+@keyframes tfUp { from { color: #00e676; text-shadow: 0 0 14px rgba(0,230,118,.7); } }
+@keyframes tfDown { from { color: #ff3d57; text-shadow: 0 0 14px rgba(255,61,87,.7); } }
+.tf-grow { transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.tf-flow { background-image: linear-gradient(90deg, #3b82f6, #8b5cf6, #3b82f6); background-size: 200% 100%; animation: tfFlow 3s linear infinite; }
+@keyframes tfFlow { to { background-position: -200% 0; } }
+
+.tf-ping { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.tf-ping::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid currentColor; animation: tfPing 2s ease-out infinite; }
+@keyframes tfPing { from { transform: scale(.8); opacity: 1; } 80%, to { transform: scale(2.6); opacity: 0; } }
+
+/* the range picture: price moves between last candle's low and high */
+.tf-price { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f8fafc; border: 2px solid #12121a;
+  box-shadow: 0 0 10px rgba(248,250,252,.55); transition: left .8s cubic-bezier(.2,.8,.2,1); }
+.tf-swept { animation: tfSwept 1.6s ease-in-out infinite; }
+@keyframes tfSwept { 50% { opacity: .35; } }
+
+/* a light runs under the page title while the lab works */
+.tf-working { position: relative; overflow: hidden; height: 2px; border-radius: 2px; background: #1f1f2e; }
+.tf-working::after { content: ''; position: absolute; inset: 0; width: 35%; background: linear-gradient(90deg, transparent, #3b82f6, #8b5cf6, transparent); animation: tfWork 1.4s linear infinite; }
+@keyframes tfWork { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+.tf-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: tfDraw 1.4s ease-out forwards; }
+@keyframes tfDraw { to { stroke-dashoffset: 0; } }
+
+.tf-burst { position: fixed; z-index: 90; pointer-events: none; }
+.tf-burst i { position: absolute; width: 7px; height: 11px; border-radius: 2px; animation: tfBurst 1.5s cubic-bezier(.1,.7,.3,1) forwards; }
+@keyframes tfBurst { to { transform: translate(var(--x), calc(var(--y) + 90px)) rotate(var(--r)); opacity: 0; } }
+
+.tf-app :is(a, button, summary, input, select, textarea):focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+.tf-app button:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (max-width: 640px) { .tf-app .glass { padding: 1rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .tf-app *, .tf-app *::before, .tf-app *::after, .tf-backdrop * { animation: none !important; transition: none !important; }
+  .tf-draw { stroke-dashoffset: 0; }
+}

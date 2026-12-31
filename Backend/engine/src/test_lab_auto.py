@@ -17,10 +17,30 @@ IDEA = {"name": "Opening range on gold", "summary": "x", "quote": QUOTE, "missin
                   "stop": {"type": "atr", "x": 2}, "target": {"type": "r", "x": 2}, "breakeven": None, "exit": "16:00", "per_day": 1}}
 
 
+AI_ENV = ai.ENV
+
+
+def test_the_key_file_is_the_one_the_guide_names():
+    assert AI_ENV == data.ROOT / "Backend" / "engine" / ".env"
+
+
+def test_a_key_added_while_running_is_found(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    monkeypatch.setattr(ai, "ENV", env)
+    monkeypatch.setattr(ai, "_read", None)
+    monkeypatch.setenv("GROQ_API_KEY", "")                     # restored after the test
+    monkeypatch.setenv("MT5_PASSWORD", "old")
+    assert ai.services() == []
+    env.write_text("MT5_PASSWORD=new\nGROQ_API_KEY='abc'\n", encoding="utf-8-sig")
+    assert ai.services() == ["Groq"] and ai.os.environ["GROQ_API_KEY"] == "abc"
+    assert ai.os.environ["MT5_PASSWORD"] == "old"              # everything else waits for a restart
+
+
 @pytest.fixture(autouse=True)
 def own_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "LAB", tmp_path)
     monkeypatch.setitem(data.COSTS, "T", COST)
+    monkeypatch.setattr(ai, "ENV", tmp_path / "none")
     for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "LAB_OLLAMA", "TAVILY_API_KEY", "TELEGRAM_BOT_TOKEN"):
         monkeypatch.delenv(k, raising=False)
 
@@ -116,6 +136,9 @@ class FakeWeb:
 
     def search(self, q):
         return self.found
+
+    def arxiv(self, q):
+        raise find.Blocked("the site answered 503")
 
     def get(self, url):
         if url not in self.pages:
@@ -305,3 +328,41 @@ def test_the_weekly_round_end_to_end(monkeypatch, capsys):
     monkeypatch.setattr(find, "hunt", lambda: ([], "Read 0 new pages, found 0 new ideas"))
     auto.main([])
     assert len(data.read_json("results.json", {})["tests"]) == n           # the same ideas don't take the exam twice
+
+
+def test_a_search_without_room_is_asked_once_and_arxiv_uses_its_api(monkeypatch):
+    web, asked, log = find.Web(sleep=lambda s: None), [], []
+    monkeypatch.setattr(web.s, "post", lambda *a, **k: asked.append(1) or type("R", (), {"status_code": 429})())
+    monkeypatch.setattr(web, "get", lambda url: "")
+    monkeypatch.setattr(web, "_get", lambda url: asked.append(url) or (200, "xml", "", url))
+    find.gather(web, lambda *a: log.append(a), 0)
+    assert asked[0] == 1 and asked[1].startswith("https://export.arxiv.org/api/query?") and len(asked) == 2
+    assert sum("TAVILY_API_KEY" in x[2] for x in log) == 1
+
+
+@pytest.mark.parametrize("quote,candles,entry,ok", [
+    ("Enter when the close exceeds the highest close in the preceding 50 trading days", "unknown", "breakout", False),    # both were real answers
+    ("The VIX breaks out to a new high while gold holds its range", "15 minutes", "breakout", False),
+    ("Buy when the price closes above the highest high of twenty candles", "daily", "breakout", False),
+    ("Buy when the price closes above the highest high of twenty candles", "5 minutes", "breakout", True),
+    ("Buy when the price closes above the highest high of twenty candles", "unknown", "breakout", False),
+    ("Buy the first break of the previous daily high in the morning", "daily", "yesterday_break", True),
+])
+def test_daily_and_foreign_rules_are_never_squeezed_into_small_candles(quote, candles, entry, ok):
+    good, bad = find.check({"strategies": [{"name": "x", "quote": quote, "candles": candles, "rules": {"entry": {"type": entry}}}]}, quote + ". End.")
+    assert bool(good) == ok, bad
+
+
+def test_every_site_gets_a_turn_and_slow_strategies_cost_no_ai(monkeypatch):
+    todo = [(9, "a", "https://big.example/1", ""), (8, "b", "https://big.example/2", ""), (2, "c", "https://small.example/1", "")]
+    assert [x[1] for x in find.take_turns(todo)] == ["a", "c", "b"]
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    monkeypatch.setattr(find, "public", lambda url: None)
+    new, note = find.hunt(FakeWeb([("Seasonal strategy", "https://a.example/one", "Buy in January and hold for months. " * 60)]), None)
+    assert "Read 0" in note and "not about day trading" in data.read_json("finder.json", {})["log"][0]["result"]
+
+
+def test_a_filter_called_none_is_no_filter():
+    r = {**IDEA["rules"], "filters": [{"type": None}, {"type": "calm"}], "confirm": {"type": "none"}}
+    good, bad = find.check({"strategies": [{**IDEA, "rules": r}]}, PAGE)
+    assert [f["type"] for f in good[0]["rules"]["filters"]] == ["calm"] and "confirm" not in good[0]["rules"]
