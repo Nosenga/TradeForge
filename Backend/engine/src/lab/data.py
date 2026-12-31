@@ -6,6 +6,7 @@ into Lab/data/ (git-ignored). Without MT5 the saved files are used, first Lab/da
 """
 import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -143,7 +144,14 @@ def write_json(name, obj):
     LAB.mkdir(parents=True, exist_ok=True)
     tmp = LAB / (name + ".tmp")
     tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8")
-    tmp.replace(LAB / name)
+    for wait in (0.05, 0.1, 0.2, 0.4, None):               # Windows refuses while another program is just reading the file
+        try:
+            tmp.replace(LAB / name)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def read_json(name, default):

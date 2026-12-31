@@ -17,7 +17,8 @@ import news_guard
 import notifier
 
 # Pause set from the Forge Hub (Telegram). Kept in a file so it survives a restart.
-HUB_STATE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hub_state.json")
+HUB_STATE_FILE = os.getenv("FORGE_HUB_STATE_FILE") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hub_state.json")
 
 
 def _load_paused() -> bool:
@@ -354,7 +355,8 @@ class BotScheduler:
         print("🔄 Scheduler loop running")
         while self.running:
             try:
-                await self._check_all_bots()
+                # In its own thread: a check reads MT5 and the database, and the site would stand still meanwhile
+                await asyncio.to_thread(lambda: asyncio.run(self._check_all_bots()))
                 await asyncio.sleep(self.check_interval)
             except Exception as e:
                 print(f"❌ Scheduler error: {e}")
@@ -371,7 +373,7 @@ class BotScheduler:
 
     async def _check_all_bots(self):
         """Check all running bots and execute signals."""
-        active_bots = [b for b in self.bots.values() if b.is_running]
+        active_bots = [b for b in list(self.bots.values()) if b.is_running]
         
         if not active_bots:
             return
@@ -525,7 +527,7 @@ class BotScheduler:
     
     def get_all_bots(self, user_id: int = None) -> list:
         """Get all bots, optionally filtered by user."""
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 if user_id:
@@ -562,7 +564,7 @@ class BotScheduler:
 
     def load_bots_from_db(self):
         """Load existing bots from database into memory."""
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 cur.execute("SELECT id, user_id, strategy_id, symbol, timeframe, lot_size, risk_percent, stop_loss_pips, take_profit_pips, min_confidence, status, created_at, updated_at, execution_mode, stop_mode, atr_mult, risk_reward, max_spread_atr FROM bots")
@@ -764,7 +766,7 @@ class BotScheduler:
             print(f"❌ Failed to log bot event: {e}")
         alert = notifier.bot_event(bot_id, log_type, message, symbol)
         if alert:
-            notifier.send(alert)
+            notifier.send(alert, notifier.event_kind(log_type))
 
     
 

@@ -14,6 +14,7 @@ for every user with open positions every PAPER_MONITOR_SECONDS (default 15).
 
 import asyncio
 import os
+import time
 
 from database import db_connection
 from orders import OrderManager
@@ -37,11 +38,24 @@ def hit_level(action: str, price: float, sl, tp):
     return None
 
 
+refreshed = {}                     # user -> when their positions were last priced
+
+
+def positions_now(user_id: int) -> list:
+    """Open positions with recent prices. The monitor prices them every INTERVAL, so a page only does it when that didn't happen."""
+    rows = OrderManager.get_positions(user_id)
+    if rows and time.monotonic() - refreshed.get(user_id, float("-inf")) > INTERVAL + 5:
+        refresh_user(user_id)
+        rows = OrderManager.get_positions(user_id)
+    return rows
+
+
 def refresh_user(user_id: int, price_now=None) -> list:
     """Reprice one user's open paper positions. Returns [{position_id, symbol, reason, price}] closed."""
     if price_now is None:
         from market_data import current_price as price_now
     closed = []
+    refreshed[user_id] = time.monotonic()
     for p in OrderManager.get_positions(user_id):
         try:
             price, _, _ = price_now(p["symbol"], p.get("action"))
@@ -72,7 +86,7 @@ def refresh_equity(user_id: int) -> None:
 
 
 def users_with_open_positions() -> list:
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("SELECT DISTINCT user_id FROM positions WHERE status = 'OPEN'")

@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 
+import numpy as np
 import pytest
 
 import day_desk as dd
@@ -224,3 +225,77 @@ def test_live_prices_count_hand_trades_only(monkeypatch):
     monkeypatch.setattr(mt5_executor, "ensure_connected", lambda: mt5)
     monkeypatch.setattr(mt5_executor, "broker_symbol", lambda s: s)
     assert dd.live({"id": 1}) == {"prices": {"XAUUSD": 3700.5}, "floating": 48.5, "open": 1}
+
+
+def test_setup_alerts_late_once_and_with_a_reason(lab_folder, monkeypatch):
+    import notifier
+    at, out = 1798725600, []
+    def row(price=100., target=106., done=False, hours=4):                                       # noqa: E306
+        return [{"symbol": "XAUUSD", "ranges": [{"hours": hours, "price": price, "setup": {"side": "BUY", "entry": 100., "sl": 98., "mid": 103., "target": target, "at": at, "done": done}}]}]
+    board = {"rows": row()}
+    monkeypatch.setattr(dd, "range_board", lambda hours: [{**x, "ranges": [r for r in x["ranges"] if r["hours"] in hours]} for x in board["rows"]])
+    monkeypatch.setattr(notifier, "deliver", lambda t, *k: out.append(t) or fail[0])
+    fail, on, day = [None], {"range_alerts": True, "range_alerts_1h": False}, {"can_trade": True}
+    when = lambda m: datetime.fromtimestamp(at + 60 * m, timezone.utc)                            # noqa: E731
+    fresh = lambda: (lab_folder.LAB / "data" / "alerts.json").unlink(missing_ok=True)              # noqa: E731
+    fail[0] = "HTTP 500"
+    dd.setup_alerts(on, day, when(1)); dd.setup_alerts(on, day, when(2))                          # noqa: E702
+    assert len(out) == 2 and len(dd.alert_log()["log"]) == 1 and dd.alert_log()["error"] == "HTTP 500"      # tried again, logged once
+    fail[0] = None
+    dd.setup_alerts(on, day, when(3)); dd.setup_alerts(on, day, when(4))                          # noqa: E702
+    assert len(out) == 3 and "Late" not in out[-1] and dd.alert_log()["error"] is None
+    fresh(); board["rows"] = row(price=101.)                                                      # noqa: E702
+    dd.setup_alerts(on, day, when(60))
+    assert len(out) == 4 and "Late" in out[-1] and "1.7R left" in out[-1] and dd.alert_log()["log"][0]["result"] == "sent late"
+    fresh(); dd.setup_alerts(on, day, when(121)); board["rows"] = row(done=True); dd.setup_alerts(on, day, when(1))      # noqa: E702
+    board["rows"] = row(price=105.); dd.setup_alerts(on, day, when(60))                           # noqa: E702
+    board["rows"] = row(hours=1); dd.setup_alerts(on, day, when(1))                               # noqa: E702
+    assert len(out) == 4 and not dd.alert_log()["log"]
+    dd.setup_alerts({**on, "range_alerts_1h": True}, day, when(1))
+    assert len(out) == 5
+    fresh(); board["rows"] = row(target=100.5); dd.setup_alerts(on, day, when(1))                 # noqa: E702
+    assert "too close" in dd.alert_log()["log"][0]["result"]
+    fresh(); board["rows"] = row(); dd.setup_alerts(on, {"can_trade": False}, when(1))            # noqa: E702
+    assert "finished" in dd.alert_log()["log"][0]["result"] and len(out) == 5
+
+
+def test_order_flow_marks_at_the_edge_of_a_range(lab_folder, monkeypatch):
+    import notifier
+    import order_flow
+    t = np.arange(10) * 900 + 9000
+    z = lambda: np.zeros(10, int)                                                                  # noqa: E731
+    f = {"t": t, "h": np.full(10, 101.), "l": np.full(10, 99.), "volume": np.ones(10), "absorbed": z(), "diverged": z(), "real": False}
+    now = t[-1] + 60
+    assert order_flow.mark_at(f, "SELL", t[3], 100., now) is None
+    f["absorbed"][8] = -1
+    assert order_flow.mark_at(f, "SELL", t[3], 100., now) == {"why": "heavy buying was absorbed", "at": int(t[8]), "real": False}
+    assert order_flow.mark_at(f, "BUY", t[3], 100., now) is None                                   # it points the other way
+    assert order_flow.mark_at(f, "SELL", t[3], 102., now) is None                                  # not beyond the level
+    assert order_flow.mark_at(f, "SELL", t[3], 100., now + 3600) is None                           # old news
+    out = []
+    monkeypatch.setattr(notifier, "deliver", lambda text, kind, unproven: out.append((text, kind, unproven)))
+    r = {"hours": 4, "side": "SELL", "price": 101., "high": 100., "low": 90., "began": 5, "closes_in": 4900, "setup": None, "mark": {"why": "heavy buying was absorbed", "at": 7, "real": False}}
+    monkeypatch.setattr(dd, "range_board", lambda hours: [{"symbol": "XAUUSD", "ranges": [r]}])
+    on, now = {"range_alerts": True, "flow_alerts": True}, datetime.now(timezone.utc)
+    dd.setup_alerts({**on, "flow_alerts": False}, {"can_trade": True}, now)
+    assert not out
+    dd.setup_alerts(on, {"can_trade": True}, now); dd.setup_alerts(on, {"can_trade": True}, now)      # noqa: E702
+    assert len(out) == 1 and out[0][1:] == ("signal", True) and "closes back below the high, in 1h 21m" in out[0][0]
+
+
+def test_every_message_says_what_kind_it_is():
+    import notifier
+    assert notifier.header("signal", True) == "🛠 <b>TradeForge</b> │ 📈 <b>SIGNAL</b> · ⚠️ <b>UNPROVEN</b>\n"
+    assert notifier.header("result").endswith("📊 <b>RESULT</b>\n") and notifier.event_kind("KILL_SWITCH") == "warning"
+
+
+def test_a_telegram_problem_never_shows_the_token(monkeypatch):
+    import notifier
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "5")
+    def boom(text):                                                                                # noqa: E306
+        raise RuntimeError("bad url bot123:abc")
+    monkeypatch.setattr(notifier, "_post", boom)
+    assert notifier.deliver("x") == "bad url bot***"
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "")
+    assert "missing" in notifier.deliver("x")

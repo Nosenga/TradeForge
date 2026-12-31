@@ -1,3 +1,4 @@
+import { lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
@@ -5,17 +6,34 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Strategies from './pages/Strategies';
-import Chart from './pages/Chart';
-import BotChart from './pages/BotChart';
-import Backtest from './pages/Backtest';
-import Trading from './pages/Trading';
-import Learn from './pages/Learn';
 import Desk from './pages/Desk';
-import Classic from './pages/Classic';
+
+// Loaded when you open them, so the first page doesn't wait for the other eight.
+const PAGES = {
+  Dashboard: () => import('./pages/Dashboard'),
+  Strategies: () => import('./pages/Strategies'),
+  Chart: () => import('./pages/Chart'),
+  BotChart: () => import('./pages/BotChart'),
+  Backtest: () => import('./pages/Backtest'),
+  Trading: () => import('./pages/Trading'),
+  Learn: () => import('./pages/Learn'),
+  Classic: () => import('./pages/Classic'),
+};
+const Dashboard = lazy(PAGES.Dashboard);
+const Strategies = lazy(PAGES.Strategies);
+const Chart = lazy(PAGES.Chart);
+const BotChart = lazy(PAGES.BotChart);
+const Backtest = lazy(PAGES.Backtest);
+const Trading = lazy(PAGES.Trading);
+const Learn = lazy(PAGES.Learn);
+const Classic = lazy(PAGES.Classic);
 
 function App() {
+  // Fetch the two you use most as soon as the first page stands, so a click is instant.
+  useEffect(() => {
+    const t = setTimeout(() => { PAGES.Chart().catch(() => {}); PAGES.Learn().catch(() => {}); }, 2500);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <BrowserRouter>
       <AuthProvider>

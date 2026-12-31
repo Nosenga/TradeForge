@@ -1,6 +1,6 @@
 """
 Telegram alerts for TradeForge bots, through the same free bot as the other Forges.
-Every message starts with "🛠 TradeForge" so the shared Forge Hub chat stays readable.
+Every message starts with a line that says which Forge it is from and what kind of message it is, the same in all Forges.
 
 Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Backend/engine/.env (same values as
 SignalForge). Blank = alerts off. Messages go out from a background thread and
@@ -18,6 +18,8 @@ from html import escape
 
 API = "https://api.telegram.org"
 TAG = "🛠 <b>TradeForge</b>"
+# The same kinds and icons in every Forge, so a message is recognised at a glance.
+KINDS = {"signal": "📈", "activity": "⚙️", "result": "📊", "warning": "⚠️", "lab": "🧪", "hub": "🧭"}
 
 _q: "queue.Queue[str]" = queue.Queue(maxsize=200)
 _worker = None
@@ -28,13 +30,18 @@ def _creds():
     return os.getenv("TELEGRAM_BOT_TOKEN", "").strip(), os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 
+def header(kind="activity", unproven=False) -> str:
+    """First line of a message. `unproven` = the setup hasn't passed a test on prices it had never seen."""
+    return f"{TAG} │ {KINDS[kind]} <b>{kind.upper()}</b>{' · ⚠️ <b>UNPROVEN</b>' if unproven else ''}\n"
+
+
 def enabled() -> bool:
     token, chat = _creds()
     return bool(token and chat)
 
 
-def send(html: str) -> bool:
-    """Queue an HTML message (tagged). Returns False when alerts are off or the queue is full."""
+def send(html: str, kind="activity", unproven=False) -> bool:
+    """Queue an HTML message, with its header. Returns False when alerts are off or the queue is full."""
     global _worker
     if not enabled():
         return False
@@ -43,10 +50,22 @@ def send(html: str) -> bool:
             _worker = threading.Thread(target=_run, name="tradeforge-telegram", daemon=True)
             _worker.start()
     try:
-        _q.put_nowait(f"{TAG} · {html}")
+        _q.put_nowait(header(kind, unproven) + html)
         return True
     except queue.Full:
         return False
+
+
+def deliver(html: str, kind="activity", unproven=False):
+    """Send now and say what happened: None when Telegram took it, else the reason. Never raises, never shows the token."""
+    token, _ = _creds()
+    if not enabled():
+        return "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing in Backend/engine/.env"
+    try:
+        _post(header(kind, unproven) + html)
+        return None
+    except Exception as e:  # noqa: BLE001
+        return str(e).replace(token, "***")
 
 
 def _run():
@@ -78,6 +97,10 @@ def _post(text: str):
 
 # ------------------------------------------------------------------ messages
 ALERT_TYPES = {"MT5_ORDER": "🟢", "MT5_REFUSED": "🛑", "KILL_SWITCH": "🛑"}
+
+
+def event_kind(log_type):
+    return "warning" if log_type in ("MT5_REFUSED", "KILL_SWITCH") else "activity"
 
 
 def bot_event(bot_id, log_type, message, symbol=None):

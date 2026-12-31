@@ -63,19 +63,29 @@ def ticks(points):
     return a
 
 
+def minutes(ticks):
+    """1-minute candles from (time, price) quotes, the way MT5 makes them."""
+    t, p = ticks["time"] // 60 * 60, ticks["bid"]
+    first = np.flatnonzero(np.r_[True, t[1:] != t[:-1]]) if len(t) else np.zeros(0, int)
+    last = np.r_[first[1:], len(t)]
+    out = np.zeros(len(first), dtype=[("time", "i8"), ("close", "f8"), ("tick_volume", "u8")])
+    out["time"], out["close"], out["tick_volume"] = t[first], p[last - 1], last - first
+    return out
+
+
 def test_the_estimate_follows_big_minutes_not_flicker():
     rng, pts = np.random.default_rng(0), []
     for m in range(90):                                                       # quiet, then a strong rise in minute 85
         base = 100 + rng.normal(0, .02) + (3 if m >= 85 else 0)
         pts += [(T0 + m * 60 + s, base + (.5 if s % 2 else -.5) * (s < 58)) for s in range(0, 60, 2)]
-    x = ticks(pts)
-    got = of.share_quotes(x["time"], x["bid"], x["ask"])
+    x = minutes(ticks(pts))
+    got = of.share_minutes(x["time"], x["close"], x["tick_volume"])
     assert got[T0 + 85 * 60][0] == 150 and got[T0 + 85 * 60][1] > 20             # 30 quotes of the first minute, all buyers
     assert got[T0][1] == 0                                                    # nothing to compare the first minutes with
 
 
 class Mt5:
-    TIMEFRAME_M5, TIMEFRAME_M15, COPY_TICKS_INFO = 5, 15, 1
+    TIMEFRAME_M1, TIMEFRAME_M5, TIMEFRAME_M15 = 1, 5, 15
 
     def __init__(self, n=69):
         self.n, self.asked = n, []
@@ -91,13 +101,14 @@ class Mt5:
             a[i] = T0 + i * 900, x[0], x.max(), x.min(), x[-1]
         return a[-count:]
 
-    def copy_ticks_range(self, name, a, b, flags):
+    def copy_rates_range(self, name, tf, a, b):
         self.asked.append(a)
-        return self.ticks[(self.ticks["time"] >= a) & (self.ticks["time"] < b)]
+        return minutes(self.ticks[(self.ticks["time"] >= a) & (self.ticks["time"] < b)])
 
 
-def test_gold_is_an_estimate_and_later_reads_are_short():
+def test_gold_is_an_estimate_and_later_reads_are_short(monkeypatch):
     m = Mt5()
+    monkeypatch.setattr(of.time, "time", lambda: T0 + 69 * 900)
     f = of.read(m, "XAUUSD", "XAUUSD")
     assert not f["real"] and len(f["t"]) == 69 and f["t"][0] == T0 - 7200                      # server time became UTC
     assert (np.abs(f["delta"]) <= f["volume"]).all() and f["volume"].min() > 0

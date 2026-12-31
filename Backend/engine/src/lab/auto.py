@@ -116,7 +116,7 @@ def main(argv=None):
     if os.getenv("TELEGRAM_BOT_TOKEN", "").strip() and not quiet:
         try:
             import notifier
-            if notifier.send(text):
+            if notifier.send(text, "lab"):
                 notifier._q.join()                 # wait: this program ends here
         except Exception as e:  # noqa: BLE001
             print(f"Telegram message not sent: {type(e).__name__}")

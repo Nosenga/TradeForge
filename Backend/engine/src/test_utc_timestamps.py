@@ -75,7 +75,7 @@ def test_get_market_data_keeps_newest_row_first(monkeypatch):
                 (1.0, 1.1, 0.9, 1.05, 1000.0, older),
             ])
 
-    monkeypatch.setattr(database, "db_connection", lambda: FakeConnection())
+    monkeypatch.setattr(database, "db_connection", lambda read_only=False: FakeConnection())
 
     rows = database.get_market_data("EURUSD", "1h", limit=2)
 

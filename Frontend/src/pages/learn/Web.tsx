@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Bot, ExternalLink, Search } from 'lucide-react';
-import { desk } from '../../api/client';
-import { Loading } from '../../components/life';
+import { desk, kept } from '../../api/client';
+import { Loading, every } from '../../components/life';
 import { nice, problem, signed, when } from '../desk/shared';
 import { Quiz } from './Quiz';
 import type { Check } from './lessons';
@@ -17,12 +17,12 @@ const TOPIC: Record<string, string> = { candle_range: 'Candle Range', order_flow
 const safe = (url: string) => (/^https:\/\//.test(url) ? url : undefined);
 
 const Web: React.FC = () => {
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => kept.get('learn') ?? null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [topic, setTopic] = useState('');
-  const load = useCallback(async () => { try { setD((await desk.learn()).data); setError(''); } catch (e) { setError(problem(e, 'The lessons could not load. Is the backend running?')); } }, []);
-  useEffect(() => { load(); const t = window.setInterval(() => { if (!document.hidden) load(); }, 15000); return () => clearInterval(t); }, [load]);
+  const load = useCallback(async () => { try { const fresh = (await desk.learn()).data; kept.set('learn', fresh); setD(fresh); setError(''); } catch (e) { setError(problem(e, 'The lessons could not load. Is the backend running?')); } }, []);
+  useEffect(() => every(load, 15000), [load]);
 
   const find = async () => { try { await desk.findLessons(); toast.success('Reading. This can take 15 minutes'); load(); } catch (e) { toast.error(problem(e, 'It could not start')); } };
   const hide = async (x: WebLesson, hidden: boolean) => {

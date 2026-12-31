@@ -5,11 +5,13 @@ phone: it warns on the page and through Telegram. Hand-made trades are the ones 
 bots are ignored. "Today" is the trader's own day (DESK_TIMEZONE, default Africa/Johannesburg).
 """
 import asyncio
+import copy
 import json
 import math
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -21,6 +23,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+import challenge
 import order_flow
 from auth import get_current_user_from_token
 
@@ -35,7 +38,7 @@ DIGITS = {"XAUUSD": 2, "XAGUSD": 3, "BTCUSD": 2, "USA100": 2, "USDJPY": 3}
 SETUPS = ["Candle Range", "Order flow", "London breakout", "Other"]
 FLOW = ["agrees", "against", "not checked"]
 DEFAULTS = {"goal": 300.0, "goal_currency": "ZAR", "risk_percent": 1.0, "loss_percent": 2.0, "max_trades": 3,
-            "range_alerts": True}
+            "range_alerts": True, "range_alerts_1h": False, "flow_alerts": True, "challenge": None}
 MONITOR_SECONDS = float(os.getenv("DESK_MONITOR_SECONDS", "30"))
 SESSIONS = [("Tokyo", "Asia/Tokyo", (9, 0), (15, 0)), ("London", "Europe/London", (8, 0), (16, 30)),
             ("New York", "America/New_York", (9, 30), (16, 0))]
@@ -91,9 +94,19 @@ def create_desk_tables():
             cur.close()
 
 
+_settings = {}                      # user -> (settings, alerted). Only this program writes them, so one read is enough
+
+
 def get_settings(user_id):
+    if user_id not in _settings:
+        _settings[user_id] = _read_settings(user_id)
+    settings, alerted = _settings[user_id]
+    return dict(settings), alerted
+
+
+def _read_settings(user_id):
     from database import db_connection
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("SELECT settings, alerted FROM desk_settings WHERE user_id = %s", (user_id,))
@@ -118,39 +131,48 @@ def save_settings(user_id, settings=None, alerted=None):
             conn.commit()
         finally:
             cur.close()
+            _settings.pop(user_id, None)
 
 
 FIELDS = ("id", "account", "position_id", "symbol", "side", "lots", "entry", "exit", "stop", "opened", "closed", "profit",
           "risk", "currency", "setup", "flow", "followed_plan", "note")
 
 
+SAVED_FIELDS = ("lots", "entry", "exit", "stop", "closed", "profit", "risk")
+_saved = {}                         # (user, account, position) -> what the database has
+
+
 def save_trades(user_id, trades):
-    """Insert or refresh trades read from MT5. The first stop ever seen and all notes are kept."""
+    """Insert or refresh trades read from MT5. The first stop ever seen and all notes are kept. Trades that haven't changed since
+    the last time are skipped, and the rest goes in one trip: the database is far away."""
     from database import db_connection
-    if not trades:
+    from psycopg2.extras import execute_values
+    now = {(user_id, t["account"], t["position_id"]): (t, tuple(t[k] for k in SAVED_FIELDS)) for t in trades}
+    new = {k: v for k, v in now.items() if _saved.get(k) != v[1]}
+    if not new:
         return
     with db_connection() as conn:
         cur = conn.cursor()
         try:
-            for t in trades:
-                cur.execute("""
+            execute_values(cur, """
                     INSERT INTO desk_journal (user_id, account, position_id, symbol, side, lots, entry, exit, stop, opened,
                                               closed, profit, risk, currency)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    VALUES %s
                     ON CONFLICT (user_id, account, position_id) DO UPDATE SET
                         lots = EXCLUDED.lots, entry = EXCLUDED.entry, exit = EXCLUDED.exit, closed = EXCLUDED.closed,
                         profit = EXCLUDED.profit, stop = COALESCE(desk_journal.stop, EXCLUDED.stop),
                         risk = COALESCE(desk_journal.risk, EXCLUDED.risk)
-                """, (user_id, t["account"], t["position_id"], t["symbol"], t["side"], t["lots"], t["entry"], t["exit"],
-                      t["stop"], t["opened"], t["closed"], t["profit"], t["risk"], t["currency"]))
+                """, [(user_id, t["account"], t["position_id"], t["symbol"], t["side"], t["lots"], t["entry"], t["exit"],
+                       t["stop"], t["opened"], t["closed"], t["profit"], t["risk"], t["currency"]) for t, _ in new.values()], page_size=1000)
             conn.commit()
+            _saved.update({k: v[1] for k, v in new.items()})
         finally:
             cur.close()
 
 
 def load_trades(user_id, days):
     from database import db_connection
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute(f"SELECT {', '.join(FIELDS)} FROM desk_journal WHERE user_id = %s AND opened >= %s ORDER BY opened DESC",
@@ -405,11 +427,29 @@ def sync(user_id, days=30):
 
 def snapshot(user_id, days=3):
     settings, alerted = get_settings(user_id)
+    now, c = datetime.now(timezone.utc).replace(tzinfo=None), settings["challenge"]
+    if c:                                                                # everything since it began
+        days = max(days, (now - datetime.fromisoformat(c["started"])).days + 2)
     mt5, acc, trades = sync(user_id, days)
+    balance, s, note = acc["balance"], None, None
+    if c and c["account"] != acc["login"]:
+        note = f"Your practice challenge runs on account {c['account']}, but MT5 is logged in to {acc['login']}."
+    elif c:
+        usd = rate_to(mt5, challenge.RULES["currency"], acc["currency"])
+        if usd:
+            s = challenge.state(c, trades, usd, now)
+            balance, trades = s["balance"] * usd, challenge.mine(c, trades)
+        else:
+            note = "MT5 has no dollar price for this account, so the challenge can't be followed."
     rate = rate_to(mt5, settings["goal_currency"], acc["currency"])
-    day = day_state(settings, acc["balance"], trades, day_start(), settings["goal"] * rate if rate else None)
+    day = day_state(settings, balance, trades, day_start(), settings["goal"] * rate if rate else None)
+    day.update(balance=round(balance, 2), counted_open=sum(not t["closed"] for t in trades), challenge=s, challenge_note=note)
+    if s:
+        day["left_to_limit"] = round(min(day["left_to_limit"], s["room"] * usd), 2)
+        if s["status"] == "BROKEN":
+            day.update(status="LIMIT", text="Your practice challenge is over. " + s["text"], can_trade=False)
     day["goal_note"] = None if rate else f"No {settings['goal_currency']} price in MT5, so the goal can't be checked on this account."
-    day["goal_check"] = goal_check(day["goal"], day["risk"], acc["balance"], settings["risk_percent"])
+    day["goal_check"] = goal_check(day["goal"], day["risk"], balance, settings["risk_percent"])
     return settings, alerted, mt5, acc, day
 
 
@@ -417,7 +457,9 @@ def flow_for(symbol, minutes=15):
     """Order flow candles for a symbol, or None. Never stops the page: it's extra information."""
     try:
         import mt5_executor
-        return order_flow.read(mt5_executor.ensure_connected(), mt5_executor.broker_symbol(symbol), symbol, minutes)
+        return order_flow.read(mt5_executor.ensure_connected(), mt5_executor.broker_symbol(symbol), symbol, minutes, wait=1)
+    except order_flow.StillReading:
+        return None
     except Exception as e:  # noqa: BLE001
         print(f"Order flow not read for {symbol}: {type(e).__name__}: {e}")
         return None
@@ -427,20 +469,36 @@ def add_flow(symbol, rows):
     """Put the order flow reading next to every sweep: r["flow"] while it forms, r["setup"]["flow"] once it's finished."""
     f = None
     for r in rows:
-        r["flow"] = None
+        r["flow"] = r["mark"] = None
         s = r["setup"]
         if s:
             s["flow"] = None
         if r["side"] or (s and not s["done"]):
             f = f or flow_for(symbol)
             if r["side"]:
-                r["flow"] = order_flow.for_side(f, r["side"], r["began"], r["high"] if r["side"] == "SELL" else r["low"])
+                level = r["high"] if r["side"] == "SELL" else r["low"]
+                r["flow"] = order_flow.for_side(f, r["side"], r["began"], level)
+                r["mark"] = order_flow.mark_at(f, r["side"], r["began"], level)
             if s and not s["done"]:
                 s["flow"] = order_flow.for_side(f, s["side"], s["began"], s["level"])
 
 
+BOARD_FRESH = 8                     # seconds; the page moves the prices itself every 3 s
+_board, _board_lock = (float("-inf"), None), threading.Lock()
+
+
 def range_board(hours=(4, 1)):
-    """Candle Range state for the four symbols, from live MT5 candles."""
+    """Candle Range state for every symbol. Worked out once for everyone who asks within a few seconds: the page, a second tab, the alerts."""
+    global _board
+    with _board_lock:
+        if time.monotonic() - _board[0] > BOARD_FRESH:
+            _board = time.monotonic(), _work_out_board()
+        rows = _board[1]
+    return copy.deepcopy([{**x, "ranges": [r for r in x["ranges"] if r["hours"] in hours]} for x in rows])
+
+
+def _work_out_board(hours=(4, 1)):
+    """Candle Range state for the symbols, from live MT5 candles."""
     from lab import candle_range, data
     out = []
     for sym in SYMBOLS:
@@ -482,22 +540,36 @@ def btc_trend():
 
 
 def upcoming_news(now=None, hours=24):
-    from news_guard import calendar
+    from news_guard import REFRESH, calendar
     now = now or datetime.now(timezone.utc)
-    usable = calendar.refresh(now)
+    if calendar.fetched_at and calendar.usable(now):                  # show the copy we have, fetch the new one meanwhile
+        if now - calendar.fetched_at >= REFRESH:
+            threading.Thread(target=calendar.refresh, args=(now,), daemon=True).start()
+        usable = True
+    else:
+        usable = calendar.refresh(now)
     rows = [{"title": e["title"], "currency": e["currency"], "time": e["time"].isoformat()} for e in calendar.events
             if e["currency"] in ("USD", "JPY") and e["impact"].lower() == "high"
             and now - timedelta(hours=1) <= e["time"] <= now + timedelta(hours=hours)]
     return {"ok": usable, "events": sorted(rows, key=lambda e: e["time"])}
 
 
+def alerts_view():
+    import notifier
+    book = alert_log()
+    return {"on": notifier.enabled(), "error": book["error"], "log": book["log"][:6]}
+
+
 @router.get("/today")
 def today(user: dict = Depends(require_owner)):
     now = datetime.now(timezone.utc)
     out = {"now": now.isoformat(), "sessions": sessions(now), "news": upcoming_news(now), "symbols": SYMBOLS,
-           "connected": False, "settings": get_settings(user["id"])[0]}
+           "connected": False, "settings": get_settings(user["id"])[0], "alerts": alerts_view()}
     try:
         _, _, _, acc, day = snapshot(user["id"])
+        s, c = day["challenge"], out["settings"]["challenge"]
+        if s and s["broken"] and not c["broken"]:                          # seen here first: it stays broken, also if the price comes back
+            watch_challenge(user["id"], day, now)
         out.update(connected=True, day=day, ranges=range_board(), btc_trend=btc_trend(),
                    account={k: acc[k] for k in ("login", "currency", "trade_mode", "balance", "equity")})
     except RuntimeError as e:
@@ -529,7 +601,13 @@ def flow(symbol: Literal["XAUUSD", "XAGUSD", "BTCUSD", "USA100", "USDJPY"], minu
     except RuntimeError as e:
         raise HTTPException(503, str(e))
     from lab import data
-    f = flow_for(symbol, int(minutes))
+    try:
+        f = order_flow.read(mt5_executor.ensure_connected(), mt5_executor.broker_symbol(symbol), symbol, int(minutes))
+    except order_flow.StillReading:
+        raise HTTPException(503, "MT5 is still loading the quotes for this market. This can take a few minutes after a start, and it appears by itself.")
+    except Exception as e:  # noqa: BLE001
+        print(f"Order flow not read for {symbol}: {type(e).__name__}: {e}")
+        f = None
     if f is None or not f["volume"].any():
         raise HTTPException(503, "No order flow for this market right now")
     n, k = min(order_flow.SHOWN, len(f["t"])), 60 // int(minutes)
@@ -550,12 +628,102 @@ class SettingsIn(BaseModel):
     loss_percent: float = Field(..., gt=0, le=20)
     max_trades: int = Field(..., ge=1, le=20)
     range_alerts: bool = True
+    range_alerts_1h: bool = False
+    flow_alerts: bool = True
 
 
 @router.put("/settings")
 def put_settings(body: SettingsIn, user: dict = Depends(require_owner)):
-    save_settings(user["id"], body.model_dump())
+    with _challenge_lock:
+        save_settings(user["id"], {**get_settings(user["id"])[0], **body.model_dump()})
     return body
+
+
+# ------------------------------------------------------------------ practising a funded account (challenge.py)
+
+_challenge_lock = threading.Lock()
+
+
+def change_challenge(user_id, change):
+    """Read, change and save the challenge in one go: the monitor and the page can both do it."""
+    with _challenge_lock:
+        settings = get_settings(user_id)[0]
+        settings["challenge"] = change(copy.deepcopy(settings["challenge"]))
+        save_settings(user_id, settings)
+
+
+def finished(c, s, result):
+    """The challenge's history with this attempt added."""
+    row = {"phase": s["phase_name"], "result": result, "profit": s["profit"], "trades": s["trades"], "size": c["size"], "from": c["started"][:10],
+           "to": datetime.now(timezone.utc).date().isoformat()}
+    return c["history"] + [row]
+
+
+def challenge_now(user_id):
+    try:
+        _, _, _, acc, day = snapshot(user_id)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    return acc, day
+
+
+@router.post("/challenge")
+def start_challenge(user: dict = Depends(require_owner)):
+    """Start in phase 1, or start again after a broken one. Trades from before now don't count."""
+    acc, day = challenge_now(user["id"])
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def change(c):
+        s = day["challenge"]
+        if c and s and s["status"] != "BROKEN":
+            raise HTTPException(409, "A challenge is already running. Stop it first.")
+        return challenge.begin(acc["login"], now, history=finished(c, s, "Broken") if c and s else c["history"] if c else [])
+    change_challenge(user["id"], change)
+    return {"started": True}
+
+
+@router.post("/challenge/next")
+def next_phase(user: dict = Depends(require_owner)):
+    _, day = challenge_now(user["id"])
+    now, s = datetime.now(timezone.utc).replace(tzinfo=None), day["challenge"]
+
+    def change(c):
+        if not c or not s or s["status"] not in ("PASSED", "PAYOUT") or c["phase"] != s["phase"]:
+            raise HTTPException(409, "This phase isn't passed yet")
+        return challenge.begin(c["account"], now, min(3, c["phase"] + 1), finished(c, s, "Passed" if s["status"] == "PASSED" else "Payout"))
+    change_challenge(user["id"], change)
+    return {"started": True}
+
+
+@router.delete("/challenge")
+def stop_challenge(user: dict = Depends(require_owner)):
+    """Back to the account's own balance. Trades stay in the journal."""
+    change_challenge(user["id"], lambda c: None)
+    return {"stopped": True}
+
+
+def watch_challenge(user_id, day, now):
+    """Save what has to survive a restart (a broken rule, the equity at the start of a day) and warn on Telegram."""
+    s = day.get("challenge")
+    if not s:
+        return
+    now = now.replace(tzinfo=None)
+    tell = None
+
+    def change(c):
+        nonlocal tell
+        if not c or c["started"] + "Z" != s["started"] or c["phase"] != s["phase"]:             # started afresh meanwhile
+            return c
+        challenge.note_day_open(c, s, now)
+        c["broken"] = c["broken"] or s["broken"]
+        tell = challenge.news_to_tell(c, s, now)
+        return c
+    before = get_settings(user_id)[0]["challenge"]
+    probe = change(copy.deepcopy(before))
+    if probe != before:
+        change_challenge(user_id, change)
+    if tell and deliver(alert_log(), f"Challenge: {tell[1]}", challenge.message(tell[1], s), kind="warning" if s["status"] in ("OPEN", "BROKEN") else "result") is None:
+        change_challenge(user_id, lambda c: {**c, "told": (c["told"] + [tell[0]])[-40:]} if c and c["started"] + "Z" == s["started"] else c)
 
 
 class LotIn(BaseModel):
@@ -586,7 +754,7 @@ def lot(body: LotIn, user: dict = Depends(require_owner)):
     if dist <= 0:
         raise HTTPException(400, f"For a {body.side} the stop must be {'below' if sign > 0 else 'above'} the entry ({entry:g}).")
     loss, warning = loss_per_lot(mt5, info, acc["currency"], body.side, entry, body.stop)
-    plan = lot_plan(acc["balance"], day["risk"], loss, info.volume_min, info.volume_step, info.volume_max) if loss else None
+    plan = lot_plan(day["balance"], day["risk"], loss, info.volume_min, info.volume_step, info.volume_max) if loss else None
     if plan is None:
         raise HTTPException(503, f"MT5 couldn't work out the value of {sym}")
     per_price = plan["loss"] / dist                                      # money for a move of 1.0 in price
@@ -601,7 +769,8 @@ def lot(body: LotIn, user: dict = Depends(require_owner)):
             "full_profit": round(sum(r * plan["loss"] * x / plan["lots"] for r, x in parts), 2),
             "not_split": len(parts) < sum(w > 0 for w in SPLITS[body.split]), "warning": warning,
             "goal_price": round(entry + sign * need / per_price, digits) if need else None,
-            "goal_r": round(need / plan["loss"], 1) if need else None, "day": day}
+            "goal_r": round(need / plan["loss"], 1) if need else None, "day": day,
+            "news_block": challenge.blocked_by_news(upcoming_news()["events"], body.symbol, datetime.now(timezone.utc)) if day["challenge"] else None}
 
 
 def plain(row):
@@ -793,22 +962,44 @@ def past_setups(B, hours, last=40):
     return out
 
 
-_measured = {}
+_measured, _measuring = {}, threading.Lock()
 
 
 def measured(symbol):
     """(how far price usually travels, how often the lean was right) from the lab's saved candles, worked out once a day."""
     from lab import data, smc
-    at, kept = _measured.get(symbol, (0, None))
-    if time.time() - at > 86400:
+    if time.time() - _measured.get(symbol, (0, None))[0] > 86400:
+        with _measuring:                                              # two charts opened at once don't do it twice
+            if time.time() - _measured.get(symbol, (0, None))[0] > 86400:
+                try:
+                    B = data.Bars(symbol, data.load(symbol, use_mt5=False).tail(50000).reset_index(drop=True))
+                    kept = smc.reach(B), smc.score(B)
+                except (FileNotFoundError, ValueError, KeyError) as e:
+                    print(f"Sweep levels not measured for {symbol}: {type(e).__name__}")
+                    kept = None
+                _measured[symbol] = time.time(), kept
+    return _measured[symbol][1]
+
+
+_got_ready = False
+
+
+def get_ready():
+    """Once after the start, in the background: read what the Charts page needs, so the first chart doesn't have to wait for it."""
+    global _got_ready
+    if _got_ready:
+        return
+    _got_ready = True
+    import mt5_executor
+    for symbol in SYMBOLS:
         try:
-            B = data.Bars(symbol, data.load(symbol, use_mt5=False).tail(50000).reset_index(drop=True))
-            kept = smc.reach(B), smc.score(B)
-        except (FileNotFoundError, ValueError, KeyError) as e:
-            print(f"Sweep levels not measured for {symbol}: {type(e).__name__}")
-            kept = None
-        _measured[symbol] = time.time(), kept
-    return kept
+            measured(symbol)
+            order_flow.read(mt5_executor.ensure_connected(), mt5_executor.broker_symbol(symbol), symbol, 60, FRAMES["60"][1], wait=0)
+        except order_flow.StillReading:
+            pass                                                      # it carries on by itself
+        except Exception as e:  # noqa: BLE001  (the page reads it itself then)
+            print(f"{symbol} not read ahead: {type(e).__name__}: {e}")
+        time.sleep(0.2)
 
 
 @router.get("/chart")
@@ -835,10 +1026,12 @@ def chart(symbol: Literal["XAUUSD", "XAGUSD", "BTCUSD", "USA100", "USDJPY"], min
         t = when.ffill().bfill().astype("datetime64[s, UTC]").astype("int64").to_numpy()
     out = {"symbol": symbol, "minutes": int(minutes), "digits": DIGITS[symbol], "stale": bool(time.time() - t[-1] > max(3600, int(minutes) * 120)),
            "candles": [[int(t[i]), *(float(rates[k][i]) for k in ("open", "high", "low", "close"))] for i in range(len(t)) if keep[i]],
-           "flow": None, "ranges": [], "setups": [], "smc": None, "open": [], "trades": []}
+           "flow": None, "flow_loading": False, "ranges": [], "setups": [], "smc": None, "open": [], "trades": []}
     if with_flow:
         try:
             f = order_flow.read(mt5, name, symbol, int(minutes), with_flow)
+        except order_flow.StillReading:
+            f, out["flow_loading"] = None, True
         except Exception as e:  # noqa: BLE001  (extra information)
             print(f"Order flow not read for {symbol}: {type(e).__name__}: {e}")
             f = None
@@ -917,7 +1110,7 @@ def pending_alert(day, alerted, today_key):
     sent = alerted.split(":")[1].split(",") if alerted.startswith(today_key + ":") else []
     if day["status"] not in ALERTS or day["status"] in sent:
         return None, alerted
-    msg = f"{ALERTS[day['status']]} <b>{escape(day['text'])}</b>\nToday: {day['total']:+,.2f}"
+    msg = f"{ALERTS[day['status']]} <b>{escape(day['text'])}</b>\nToday: {day['total']:+,.2f}\nNo more setups are sent until tomorrow."
     return msg, f"{today_key}:{','.join(sent + [day['status']])}"
 
 
@@ -927,33 +1120,117 @@ def flow_line(f):
     return f"Order flow{'' if f['real'] else ' (estimate)'}: <b>{f['verdict']}</b>, {escape(f['why'])}.\n"
 
 
-def range_alert(symbol, r):
+def range_alert(symbol, r, late=False):
     s = r["setup"]
     risk = abs(s["entry"] - s["sl"])
     reward = abs(s["target"] - s["entry"]) / risk if risk else 0
-    return (f"🕯 <b>Candle Range {r['hours']}h {s['side']} {escape(symbol)}</b>\n<code>Entry  {s['entry']:g}</code>\n"
+    note = (f"⏰ Late: this formed at {datetime.fromtimestamp(s['at'], TZ):%H:%M}. Price is now <b>{r['price']:g}</b>, "
+            f"with {reward_now(r):.1f}R left to the target.\n") if late else ""
+    return (f"🕯 <b>Candle Range {r['hours']}h {s['side']} {escape(symbol)}</b>\n{note}<code>Entry  {s['entry']:g}</code>\n"
             f"<code>Stop   {s['sl']:g}</code>\n<code>Middle {s['mid']:g}</code>\n<code>Target {s['target']:g} ({reward:.1f}R)</code>\n"
             f"{flow_line(s.get('flow'))}The bare rules had no edge in testing.")
 
 
-_seen = set()                                     # Candle Range setups already announced
+def flow_alert(symbol, r):
+    """An order flow mark at the edge of the range, while the candle is still open. A heads-up, not an entry."""
+    m, side, edge = r["mark"], r["side"], "high" if r["side"] == "SELL" else "low"
+    left = int(r["closes_in"]) // 60
+    return (f"🌊 <b>Order flow at the {r['hours']}h {edge}, {escape(symbol)}</b>\n{escape(m['why'].capitalize())}{'' if m['real'] else ' (estimate from MT5)'}.\n"
+            f"<code>Price      {r['price']:g}</code>\n<code>Range {edge:<4} {r[edge]:g}</code>\n"
+            f"Not an entry yet. It becomes a {side} setup only if the {r['hours']}h candle closes back {'below' if side == 'SELL' else 'above'} the {edge}, "
+            f"in {f'{left // 60}h {left % 60}m' if left >= 60 else f'{left}m'}.\nThese marks had no edge in testing.")
+
+
+def reward_now(r):
+    """R left when you enter at the current price. Below zero when price is already past the stop or the target."""
+    s, side = r["setup"], 1 if r["setup"]["side"] == "BUY" else -1
+    risk = side * (r["price"] - s["sl"])
+    return side * (s["target"] - r["price"]) / risk if risk > 0 else -1.0
+
+
+DAY_DONE = "not sent: your trading day was finished"
+ON_TIME, WORTH, ALERT_FILE = 900, 0.5, "data/alerts.json"     # seconds after the close; smallest target in R, as in the lab
+
+
+def alert_log():
+    from lab import data
+    d = data.read_json(ALERT_FILE, {})
+    return {"done": d.get("done", {}), "log": d.get("log", []), "error": d.get("error")}
+
+
+def save_alert(book, title, result, key=None, at=None):
+    from lab import data
+    if key:
+        book["done"] = dict(list({**book["done"], key: result}.items())[-300:])
+    book["log"] = ([{"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "title": title, "result": result, "formed": at}] + book["log"])[:30]
+    (data.LAB / "data").mkdir(parents=True, exist_ok=True)
+    data.write_json(ALERT_FILE, book)
+
+
+def deliver(book, title, text, key=None, at=None, result="sent", kind="signal", unproven=False):
+    """Send one message and write down what happened. A setup that Telegram didn't take is tried again on the next round."""
+    import notifier
+    problem = notifier.deliver(text, kind, unproven)
+    if problem is None:
+        book["error"] = None
+        save_alert(book, title, result, key, at)
+    elif book["error"] != problem:                                     # written down once, not every 30 seconds
+        book["error"] = problem
+        save_alert(book, title, f"not delivered: {problem}", None, at)
+    return problem
+
+
+def setup_alerts(settings, day, now):
+    """Candle Range setups for Telegram. Each one is handled once, also over a restart. One that formed while TradeForge was
+    closed still goes out, marked as late, for half a candle, as long as neither stop nor target was touched."""
+    setups = [h for h, on in ((4, settings["range_alerts"]), (1, settings.get("range_alerts_1h"))) if on]
+    marks = [4] + [1] * bool(settings.get("range_alerts_1h")) if settings.get("flow_alerts") else []
+    hours = tuple(sorted({*setups, *marks}, reverse=True))
+    if not hours:
+        return
+    book = alert_log()
+    for row in range_board(hours=hours):
+        for r in row["ranges"]:
+            m, s = r.get("mark"), r["setup"]
+            if m and r["hours"] in marks:                                  # one per candle: the first mark is the news
+                key, title = f"flow-{row['symbol']}-{r['hours']}-{r['began']}", f"{row['symbol']} {r['hours']}h order flow"
+                if key not in book["done"]:
+                    if day["can_trade"]:
+                        deliver(book, title, flow_alert(row["symbol"], r), key, m["at"], unproven=True)
+                    else:
+                        save_alert(book, title, DAY_DONE, key, m["at"])
+            if not s or s["done"] or r["hours"] not in setups:
+                continue
+            key, age = f"{row['symbol']}-{r['hours']}-{s['at']}", now.timestamp() - s["at"]
+            if key in book["done"] or age >= r["hours"] * 1800:
+                continue
+            title, risk, late = f"{row['symbol']} {r['hours']}h {s['side']}", abs(s["entry"] - s["sl"]), age >= ON_TIME
+            if not risk or abs(s["target"] - s["entry"]) < WORTH * risk:
+                save_alert(book, title, "not sent: the target is too close for the stop", key, s["at"])
+            elif not day["can_trade"]:
+                save_alert(book, title, DAY_DONE, key, s["at"])
+            elif late and reward_now(r) < WORTH:
+                continue                                                   # price may still come back while it counts
+            else:
+                deliver(book, title, range_alert(row["symbol"], r, late), key, s["at"], "sent late" if late else "sent", unproven=True)
 
 
 def monitor_once(user_id, now=None):
-    import notifier
     now = now or datetime.now(timezone.utc)
     settings, alerted, _, _, day = snapshot(user_id)
     msg, new = pending_alert(day, alerted, now.astimezone(TZ).date().isoformat())
-    if msg:
-        save_settings(user_id, settings, new)
-        notifier.send(msg)
-    if settings["range_alerts"] and day["can_trade"]:
-        for row in range_board(hours=(4,)):
-            for r in row["ranges"]:
-                s = r["setup"]
-                if s and not s["done"] and now.timestamp() - s["at"] < 900 and (row["symbol"], s["at"]) not in _seen:
-                    _seen.add((row["symbol"], s["at"]))
-                    notifier.send(range_alert(row["symbol"], r))
+    if msg and deliver(alert_log(), day["text"], msg, kind="result" if day["status"].startswith("GOAL") else "warning") is None:
+        save_settings(user_id, alerted=new)
+    watch_challenge(user_id, day, now)
+    setup_alerts(settings, day, now)
+
+
+@router.post("/alerts/test")
+def alert_test(user: dict = Depends(require_owner)):
+    problem = deliver(alert_log(), "Test message", "✅ <b>Test from the Day Desk</b>\nTelegram alerts work.", kind="activity")
+    if problem:
+        raise HTTPException(502, f"Telegram didn't take it: {problem}")
+    return {"sent": True}
 
 
 _flow_checked = 0.0
@@ -967,7 +1244,11 @@ def check_flow():
         return
     _flow_checked = time.time()
     import mt5_executor
-    out = order_flow.compare(mt5_executor.ensure_connected(), mt5_executor.broker_symbol("BTCUSD"))
+    try:
+        out = order_flow.compare(mt5_executor.ensure_connected(), mt5_executor.broker_symbol("BTCUSD"))
+    except order_flow.StillReading:
+        _flow_checked -= 86400 - 300                                      # again in five minutes
+        return
     if out:
         (data.LAB / "data").mkdir(parents=True, exist_ok=True)
         data.write_json("data/order_flow.json", {**out, "at": datetime.now(timezone.utc).isoformat(timespec="minutes")})
@@ -1010,6 +1291,7 @@ async def run_forever(stop=lambda: False):
             user = user or await asyncio.to_thread(get_user_by_username, owner)
             if user:
                 await asyncio.to_thread(monitor_once, user["id"])
+                await asyncio.to_thread(get_ready)
                 await asyncio.to_thread(check_flow)
                 due = lab_due()
                 if due:

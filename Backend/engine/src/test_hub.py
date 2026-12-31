@@ -46,7 +46,12 @@ def test_paused_bot_manages_positions_but_skips_entries(sched):
 def _client(sched, host="127.0.0.1"):
     app = FastAPI()
     app.include_router(hub_api.router)
-    return TestClient(app, client=(host, 50000))
+
+    async def with_host(scope, receive, send):      # works with old and new Starlette TestClients
+        if scope["type"] == "http":
+            scope = {**scope, "client": (host, 50000)}
+        await app(scope, receive, send)
+    return TestClient(with_host)
 
 
 def test_routes_need_key_and_localhost(sched, monkeypatch):
@@ -92,3 +97,33 @@ def test_send_is_off_without_creds_and_tagged_with(monkeypatch):
         assert notifier.send("hello") is True
         notifier._q.join()
     assert post.call_args[0][0].startswith(notifier.TAG)
+
+
+def test_forgehub_copy_matches_signalforge():
+    """forgehub/ is copied between SignalForge and TradeForge; the shared files must stay identical."""
+    import pathlib
+    here = pathlib.Path(__file__).parent / "forgehub"
+    other = pathlib.Path(__file__).parents[4] / "signalforge" / "backend" / "forgehub"
+    if not other.exists():
+        pytest.skip("SignalForge not next to TradeForge")
+    for name in ("__init__.py", "config.py", "forges.py", "hub.py", "telegram.py", "layout.py"):
+        assert (here / name).read_bytes() == (other / name).read_bytes(), name
+
+
+def test_local_adapter_and_listener_off(sched, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    assert hub_api.start_listener() is None
+    f = hub_api.LocalForge()
+    assert f.status()["paused"] is False
+    f.pause()
+    assert sched.paused is True
+    f.resume()
+    assert sched.paused is False
+
+
+def test_menu_lists_tradeforge_first():
+    from forgehub import forges as fg
+    from forgehub.config import Settings
+    s = Settings.load({})
+    keys = list(fg.build(s, local=hub_api.LocalForge()))
+    assert keys[0] == "tradeforge" and isinstance(fg.build(s, local=hub_api.LocalForge())["tradeforge"], hub_api.LocalForge)

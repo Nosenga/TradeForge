@@ -1,8 +1,9 @@
-# ⚡ TradeForge
+# ⚡ TradeForge 2.0
 
 **The home of the TradeForge family.** TradeForge is the umbrella platform for four self-hosted trading projects, and the biggest of them: a full-stack app with trading bots, signals on closed candles, backtesting and a Learn section. Its bots trade on paper or on an MT5 **demo** account. Built from scratch with Python (FastAPI), React (TypeScript) and PostgreSQL (Supabase).
 
 ![TradeForge family](https://img.shields.io/badge/family-TradeForge-blueviolet)
+![Version](https://img.shields.io/badge/version-2.0-8b5cf6)
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.14-blue)
 ![React](https://img.shields.io/badge/react-19-blue)
@@ -85,6 +86,14 @@ Built for traders who want full control over their automation without paying mon
 ---
 
 ## ✨ Features
+
+### 🚀 New in 2.0
+- **Day Desk**: your plan for the day, lot sizes with three targets, and a clear stop at your goal, loss limit or number of trades. It never places trades.
+- **Funded account practice**: The5ers' $2,500 challenge on your own demo, with its limits, phases and Telegram warnings
+- **Candle Range setups and order flow** for gold, silver, Bitcoin, NAS100 and USDJPY (order flow is real for Bitcoin, an estimate elsewhere)
+- **Strategy lab**: finds ideas on the internet, tests and combines them, and only keeps what passes on prices it hasn't seen
+- **Journal**, new **Charts** (drawing tools, full screen, likely sweeps) and an in-depth **Learn** page
+- The older pages and bots are under **Classic**
 
 ### 📊 Market Data
 - **MT5 candles** from the terminal open on your PC (free), or **Twelve Data** as an alternative
@@ -307,7 +316,7 @@ Once both parts are set up, one command starts the backend and the frontend and 
 .\start_tradeforge.bat
 ```
 
-You can also double-click `start_tradeforge.bat`. It uses the `python` on your PATH, so that Python needs the packages from `requirements.txt`. If you installed them in the virtual environment above, run `Backend\engine\venv\Scripts\python.exe start_tradeforge.py` instead. Press **Ctrl+C** to stop both. Starting the backend also starts any bots that were left running.
+You can also double-click `start_tradeforge.bat`. It uses the `python` on your PATH, so that Python needs the packages from `requirements.txt`. If you installed them in the virtual environment above, run `Backend\engine\venv\Scripts\python.exe start_tradeforge.py` instead. Press **Ctrl+C** to stop both. If a part stops by itself, the window starts it again, and it restarts the backend a few seconds after its code changes. The reason for a stop is in `logs/tradeforge.log`. Starting the backend also starts any bots that were left running.
 
 The frontend is at **http://localhost:5173** and the interactive API docs at **http://127.0.0.1:8001/docs**.
 

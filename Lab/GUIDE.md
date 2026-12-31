@@ -31,12 +31,31 @@ It never places a trade.
 - **Gold, silver, NAS100 and USDJPY** show an estimate, because nobody gives their real numbers away for free. It is worked out from how far the price moves each minute in MT5. In the first check it picked the right side 66% of the time, the candle's colour alone 65%, so don't lean on it. Once a day TradeForge scores the same estimate against the real Bitcoin numbers and shows the result under the chart.
 - "Agrees" and "against" are there to help you read the chart. On Bitcoin from 2022 to 2026, Candle Range trades that agreed with order flow did no better than the others. Your journal shows if your own reading does.
 
+## Practising a funded account
+- Press **Start phase 1** on the Day Desk. You begin with a pretend $2,500 and every trade you place by hand after that counts, with the rules of The5ers' High Stakes challenge: 10% profit in phase 1, 5% in phase 2, never 5% down in a day or 10% in total, and 3 days of at least 0.5% profit in each phase.
+- While it runs, the lots, daily limit and goal are worked out for $2,500 instead of your demo's balance. Always use those lots, or the result says nothing.
+- Telegram warns you when half of the day's limit is used, when less than a quarter is left, and when a phase is passed or lost. A lost challenge stays lost, also if the price comes back.
+- Keep TradeForge open while you have a trade open. When it is closed it only sees how trades ended, not how deep they went.
+- It only watches: it can't close a trade. If you buy a real one, log in to it in MT5, press **Stop the challenge** and then **Start phase 1** again. The firm's own dashboard has the last word.
+- The rules were read on 31 December 2026 from comparison sites. Check them on the5ers.com before you pay. To change them: `RULES` at the top of `Backend/engine/src/challenge.py`.
+
+## Telegram alerts
+- Sent: new 4-hour Candle Range setups, and a message when your goal, loss limit or number of trades is reached. Also order flow marks (absorption or divergence) at the high or low of the 4-hour range, once per candle: a heads-up, not an entry. Under Change plan you can switch each kind off, or add the 1-hour ranges.
+- Not sent: setups with a target under half the stop, setups after your day is finished, and anything that is only history on the Charts page.
+- TradeForge and MT5 have to be open. A 4-hour setup that formed while they were closed is still sent for 2 hours, marked as late, if there is enough room left.
+- The Telegram card on the Day Desk shows the last alerts, why one wasn't sent, and has a test button.
+
 ## The Charts page
 Switch layers on and off above the chart. Your choice is remembered.
 - **Sweep levels:** prices where stops are probably waiting. The % is how often price travelled that far within 8 hours in the past. It was checked: gold's hourly levels said 23%, and price got there 22% of the time.
 - **Market lean:** describes the market, it doesn't predict. On old prices it was right 47 to 52% of the time, a coin flip.
 - **Past setups:** the last finished 4-hour Candle Range setups, losses included.
 - The old chart with bot trades and RSI is under Classic, Bot chart.
+- **Drawing tools:** trend line, horizontal line, zone, Fibonacci and a buy or sell position with stop, target and R. Click a drawing to move, colour or delete it. The magnet snaps to candle prices, Ctrl+Z undoes. Drawings are kept per market in this browser only, and they never place a trade.
+- **Full screen:** the button beside the timeframes. Esc closes it.
+
+## If it feels slow
+Open `logs/tradeforge.log`. A turtle (🐢) marks each request that took over a second. "Timeout (0:00:08)!" means everything stood still, and the lines under it say where.
 
 ## The Learn page
 - **Lessons** and **Basics** are part of TradeForge and need no internet and no AI.

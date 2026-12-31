@@ -19,7 +19,9 @@ Safety:
   without it, and nothing connects until you call connect().
 """
 
+import functools
 import os
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -31,6 +33,9 @@ DEVIATION_POINTS = 20              # max slippage accepted on market orders
 TRADE_RETCODE_DONE = 10009
 
 _mt5 = None                         # the MetaTrader5 module once loaded
+_connecting = threading.Lock()      # one thread starts or logs in to MT5, the others don't wait for a minute with it
+_ordering = threading.RLock()       # one order at a time, so the risk guard always counts the order before it
+WAIT_FOR_MT5 = 3                    # seconds
 _login_error = ""                   # last failed auto-login (never holds the password)
 _retry_at = 0.0                     # no new login attempt before this time: repeated wrong
 LOGIN_RETRY_SECONDS = 60            # passwords can get an account blocked by the broker
@@ -103,11 +108,29 @@ def _error(mt5) -> str:
         return "unknown error"
 
 
+def _ready(mt5, creds) -> bool:
+    if mt5.terminal_info() is None:
+        return False
+    info = mt5.account_info() if creds else None
+    return not creds or (info is not None and info.login == creds["login"] and info.server == creds["server"])
+
+
 def ensure_connected():
     """Return the MetaTrader5 module, connected and (with .env details) logged in."""
-    global _login_error, _retry_at
     mt5 = _load()
     creds = login_settings()
+    if not (creds and _login_error) and _ready(mt5, creds):
+        return mt5
+    if not _connecting.acquire(timeout=WAIT_FOR_MT5):
+        raise RuntimeError("MT5 is still starting. This page tries again by itself.")
+    try:
+        return _connect(mt5, creds)
+    finally:
+        _connecting.release()
+
+
+def _connect(mt5, creds):
+    global _login_error, _retry_at
     if creds and _login_error and time.time() < _retry_at:
         raise RuntimeError(f"{_login_error} Retrying in {int(_retry_at - time.time())} s.")
     if mt5.terminal_info() is None:
@@ -255,6 +278,15 @@ def pip_size(symbol: str) -> float:
     return 0.01 if symbol == "XAUUSD" or "JPY" in symbol else 0.0001
 
 
+def _one_at_a_time(fn):
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        with _ordering:
+            return fn(*args, **kwargs)
+    return run
+
+
+@_one_at_a_time
 def place_order(symbol: str, action: str, lot_size: float,
                 stop_loss: Optional[float], take_profit: Optional[float] = None,
                 limits: Optional[risk_guard.RiskLimits] = None,
@@ -323,6 +355,7 @@ def place_order(symbol: str, action: str, lot_size: float,
             "stop_loss": float(stop_loss), "take_profit": float(take_profit) if take_profit else None}
 
 
+@_one_at_a_time
 def close_all() -> dict:
     """Emergency stop: close every open TradeForge position (magic number) at market."""
     mt5 = _load()

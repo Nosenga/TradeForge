@@ -6,9 +6,18 @@ export interface Day {
   status: 'OK' | 'GOAL' | 'GOAL_OPEN' | 'LIMIT' | 'MAX_TRADES';
   text: string; can_trade: boolean; banked: number; floating: number; total: number; goal: number | null; limit: number;
   risk: number; left_to_goal: number | null; left_to_limit: number; taken: number; open: number;
+  balance: number; counted_open: number; challenge: Challenge | null; challenge_note: string | null;
   goal_note: string | null; goal_check: { level: 'ok' | 'low' | 'high'; text: string } | null;
 }
-export interface Settings { goal: number; goal_currency: string; risk_percent: number; loss_percent: number; max_trades: number; range_alerts: boolean }
+export interface Challenge {
+  firm: string; currency: string; size: number; fee: number; phase: number; phase_name: string; status: 'OPEN' | 'PASSED' | 'PAYOUT' | 'BROKEN'; text: string;
+  balance: number; equity: number; profit: number; target: number | null; target_percent: number | null; payout: number | null;
+  day: { profit: number; limit: number; room: number; ends: string }; total: { limit: number; room: number; floor: number };
+  good_days: number; good_days_needed: number; good_day: number; trades: number; open: number; started: string;
+  history: { phase: string; result: string; profit: number; trades: number; from: string; to: string }[];
+}
+export interface Settings { goal: number; goal_currency: string; risk_percent: number; loss_percent: number; max_trades: number; range_alerts: boolean; range_alerts_1h: boolean; flow_alerts: boolean }
+export interface Alerts { on: boolean; error: string | null; log: { at: string; title: string; result: string; formed: number | null }[] }
 export interface FlowNote { verdict: 'agrees' | 'against' | 'unclear'; why: string; real: boolean }
 export interface Setup { side: 'BUY' | 'SELL'; flow?: FlowNote | null; entry: number; sl: number; mid: number; target: number; at: number; done: boolean }
 export interface Range {
@@ -18,7 +27,7 @@ export interface Range {
 export interface Today {
   sessions: { name: string; open: boolean; opens: string; closes: string }[];
   news: { ok: boolean; events: { title: string; currency: string; time: string }[] };
-  symbols: string[]; connected: boolean; error?: string; settings: Settings; day?: Day;
+  symbols: string[]; alerts?: Alerts; connected: boolean; error?: string; settings: Settings; day?: Day;
   account?: { login: number; currency: string; trade_mode: string; balance: number };
   btc_trend?: { above: boolean; close: number; average: number } | null;
   ranges?: { symbol: string; note: string | null; ranges: Range[] }[];
@@ -26,7 +35,7 @@ export interface Today {
 export interface LotPlan {
   lots: number; loss: number; percent: number; too_big: boolean; entry: number; currency: string; over_limit: boolean;
   targets: { r: number; price: number; lots: number; profit: number }[]; full_profit: number; not_split: boolean;
-  warning: string | null; goal_price: number | null; goal_r: number | null; day: Day;
+  warning: string | null; goal_price: number | null; goal_r: number | null; day: Day; news_block: string | null;
 }
 export interface Group { name: string; trades: number; win: number; profit: number; avg_r: number | null }
 export interface Trade {
@@ -72,6 +81,7 @@ export const when = (iso: string) => {
 export const local = (utc: string) => new Date(utc.endsWith('Z') ? utc : `${utc}Z`);
 export const problem = (err: any, fallback: string) => {
   const d = err?.response?.data?.detail;
+  if (err?.code === 'ECONNABORTED') return 'This took longer than 30 seconds, so it was stopped. MT5 or your internet may be slow right now.';
   return typeof d === 'string' ? d : fallback;
 };
 

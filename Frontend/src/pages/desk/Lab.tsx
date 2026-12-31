@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Beaker, CalendarClock, Search } from 'lucide-react';
-import { desk } from '../../api/client';
-import { Loading, Num, Ring } from '../../components/life';
+import { desk, kept } from '../../api/client';
+import { Loading, Num, Ring, every } from '../../components/life';
 import { Card, nice, problem, signed, tone } from './shared';
 import type { Finder, Lab, LabStats, LabTest } from './shared';
 
@@ -52,13 +52,15 @@ const FinderCard: React.FC<{ finder: Finder; job: Lab['job']; running: boolean; 
 };
 
 const LabTab: React.FC = () => {
-  const [data, setData] = useState<Lab | null>(null);
+  const [data, setData] = useState<Lab | null>(() => kept.get('lab') ?? null);
   const [error, setError] = useState('');
   const [all, setAll] = useState(false);
   const [market, setMarket] = useState('');
   const load = useCallback(async () => {
     try {
-      setData((await desk.lab()).data);
+      const fresh = (await desk.lab()).data;
+      kept.set('lab', fresh);
+      setData(fresh);
       setError('');
     } catch (err) {
       setError(problem(err, 'The lab could not load. Is the backend running?'));
@@ -67,8 +69,7 @@ const LabTab: React.FC = () => {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!data?.running) return;
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
+    return every(load, 4000);
   }, [data?.running, load]);
   const start = async (job: () => Promise<unknown>) => {
     try {

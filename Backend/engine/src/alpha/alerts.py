@@ -28,7 +28,7 @@ def send(text: str) -> str:
     if not notifier.enabled():
         return "Telegram isn't set up"
     try:
-        notifier._post(f"{notifier.TAG} · <b>ALPHA bot</b>\n{escape(text[:LONGEST], quote=False)}")
+        notifier._post(f"{notifier.header('lab')}<b>ALPHA bot</b>\n{escape(text[:LONGEST], quote=False)}")
         return ""
     except Exception as e:                       # whatever goes wrong, the bot has to carry on
         token = notifier._creds()[0]

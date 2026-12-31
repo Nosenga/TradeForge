@@ -406,6 +406,16 @@ def _backfill_size(rows, timeframe, requested, now=None):
     return min(size, MAX_BACKFILL)
 
 
+_known_candles: dict = {}                 # (symbol, timeframe, limit) -> (good until, rows)
+
+
+def _remember_candles(symbol, timeframe, limit, rows):
+    """Keep a complete, fresh answer until the next candle closes."""
+    bar = TIMEFRAME_SECONDS.get(timeframe, 3600)
+    if bar <= 4 * 3600:                    # daily and weekly candles don't close on round UTC times everywhere
+        _known_candles[(symbol, timeframe, limit)] = (time.time() // bar + 1) * bar, [dict(r) for r in rows]
+
+
 def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
     """Get from DB or fetch from API if not enough data, or if what we
     have is stale -- subject to a per-symbol+timeframe cooldown so repeated
@@ -426,6 +436,11 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
 
     key = _cooldown_key(symbol, timeframe)
 
+    # Closed candles don't change, so until the next one closes the last answer is still right.
+    known = _known_candles.get((symbol, timeframe, limit))
+    if known and time.time() < known[0]:
+        return [dict(r) for r in known[1]]
+
     # A few extra rows so a stray unclosed/future row can't leave us short.
     db_data = _filter_closed_candles(get_market_data(symbol, timeframe, limit + 10), timeframe)
     db_data = db_data[:limit]
@@ -433,6 +448,7 @@ def get_or_fetch_market_data(symbol, timeframe="1h", limit=None):
     if (db_data and len(db_data) >= limit and _is_data_fresh(db_data, timeframe)
             and not _has_gap(db_data, timeframe)):
         print(f"✅ Found {len(db_data)} fresh records in database for {symbol} ({timeframe})")
+        _remember_candles(symbol, timeframe, limit, db_data)
         return db_data
 
     if not _try_start_fetch(key):

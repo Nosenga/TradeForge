@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -16,6 +16,8 @@ import {
 import Footer from './Footer';
 import Logo from './Logo';
 import ForgeBackdrop from './ForgeBackdrop';
+import PageGuard from './PageGuard';
+import { Loading } from './life';
 
 const Layout: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -200,7 +202,7 @@ const Layout: React.FC = () => {
 
       {/* Page Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 animate-fade-in">
-        <Outlet />
+        <PageGuard key={location.pathname}><Suspense fallback={<Loading />}><Outlet /></Suspense></PageGuard>
       </main>
 
       {/* ✅ Footer */}

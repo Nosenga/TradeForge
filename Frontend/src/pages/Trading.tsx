@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { every } from '../components/life';
 import toast from 'react-hot-toast';
 import { 
   Bot as BotIcon, 
@@ -161,9 +162,7 @@ const Trading: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(() => fetchData(), 30000);
-    return () => clearInterval(interval);
+    return every(() => fetchData(), 30000);
   }, [fetchData]);
 
   const handleStartBot = async (botId: number) => {

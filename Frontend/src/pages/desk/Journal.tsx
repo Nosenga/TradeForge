@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { BookOpenCheck, TrendingUp } from 'lucide-react';
-import { desk } from '../../api/client';
+import { desk, kept } from '../../api/client';
 import { Grow, Loading, Num } from '../../components/life';
 import { Card, local, nice, problem, signed, tone } from './shared';
 import type { Group, Journal, Trade } from './shared';
@@ -63,11 +63,13 @@ const GroupTable: React.FC<{ title: string; rows: Group[] }> = ({ title, rows })
 );
 
 const JournalTab: React.FC = () => {
-  const [data, setData] = useState<Journal | null>(null);
+  const [data, setData] = useState<Journal | null>(() => kept.get('journal') ?? null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     try {
-      setData((await desk.journal()).data);
+      const fresh = (await desk.journal()).data;
+      kept.set('journal', fresh);
+      setData(fresh);
       setError('');
     } catch (err) {
       setError(problem(err, 'The journal could not load. Is the backend running?'));

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Clock, Crosshair, Newspaper, Settings2, Target } from 'lucide-react';
-import { desk } from '../../api/client';
-import { Grow, Loading, Num, Ring, burst, countdown, useNow } from '../../components/life';
+import { BellRing, Clock, Crosshair, Newspaper, Settings2, Target } from 'lucide-react';
+import { desk, kept } from '../../api/client';
+import { Grow, Loading, Num, Ring, burst, countdown, every, useNow } from '../../components/life';
+import { ChallengeCard } from './Challenge';
 import { FlowCard, FlowLine } from './Flow';
 import { Card, away, nice, num, price, problem, quote, signed, tone, when } from './shared';
-import type { Day, LotPlan, Range, Settings, Setup, Today } from './shared';
+import type { Alerts, Day, LotPlan, Range, Settings, Setup, Today } from './shared';
 
 type Prices = Record<string, number>;
 
@@ -153,10 +154,11 @@ const LotCard: React.FC<{ symbols: string[]; preset: { symbol: string; side: 'BU
         <div className="mt-5 space-y-3 tf-in">
           <div className="flex items-end justify-between">
             <p className="text-3xl font-bold font-mono text-text-primary"><Num value={plan.lots} show={(n) => String(+n.toFixed(2))} /> <span className="text-sm font-sans text-text-secondary">lots</span></p>
-            <p className="text-sm text-text-secondary text-right">Loses {plan.currency} {num(plan.loss)} at the stop<br />({plan.percent}% of your balance)</p>
+            <p className="text-sm text-text-secondary text-right">Loses {plan.currency} {num(plan.loss)} at the stop<br />({plan.percent}% of {plan.day.challenge ? 'the challenge' : 'your balance'})</p>
           </div>
           {plan.too_big && <p className="text-sm text-trade-red">Skip this one or use a closer stop: even the smallest lot risks more than your plan.</p>}
-          {plan.over_limit && <p className="text-sm text-trade-red">This could take you past today's loss limit.</p>}
+          {plan.news_block && <p className="text-sm text-trade-red">Not now: {plan.news_block}. The challenge forbids new trades until 2 minutes after it.</p>}
+          {plan.over_limit && <p className="text-sm text-trade-red">This could take you past {plan.day.challenge ? 'a loss limit' : "today's loss limit"}.</p>}
           {!plan.day.can_trade && <p className="text-sm text-trade-yellow">{plan.day.text}</p>}
           {plan.warning && <p className="text-sm text-trade-yellow">{plan.warning}</p>}
           <Ladder plan={plan} />
@@ -327,12 +329,43 @@ const SettingsForm: React.FC<{ settings: Settings; onSaved: () => void }> = ({ s
         <input type="checkbox" checked={s.range_alerts} onChange={(e) => setS({ ...s, range_alerts: e.target.checked })} />
         Send 4h Candle Range setups to Telegram
       </label>
+      <label className="col-span-2 lg:col-span-5 text-sm text-text-secondary flex items-center gap-2">
+        <input type="checkbox" checked={s.flow_alerts} onChange={(e) => setS({ ...s, flow_alerts: e.target.checked })} />
+        <span>Send order flow marks at a Candle Range high or low (unproven)</span>
+      </label>
+      <label className="col-span-2 lg:col-span-5 text-sm text-text-secondary flex items-center gap-2">
+        <input type="checkbox" checked={s.range_alerts_1h} onChange={(e) => setS({ ...s, range_alerts_1h: e.target.checked })} />
+        <span>Use 1h ranges too (about 8 a day; they lost twice as much as the 4h ones in tests)</span>
+      </label>
     </form>
   );
 };
 
+const AlertsCard: React.FC<{ alerts: Alerts; settings: Settings; dayDone: boolean; onTested: () => void }> = ({ alerts, settings, dayDone, onTested }) => {
+  const [busy, setBusy] = useState(false);
+  const test = async () => {
+    setBusy(true);
+    try { await desk.testAlert(); toast.success('Sent. Check Telegram'); } catch (err) { toast.error(problem(err, 'The test could not be sent')); }
+    setBusy(false);
+    onTested();
+  };
+  const sends = [settings.range_alerts && '4h', settings.range_alerts_1h && '1h'].filter(Boolean).join(' and ');
+  return (
+    <Card title="Telegram alerts" icon={BellRing} right={<button onClick={test} disabled={busy} className="text-xs text-trade-blue font-semibold disabled:opacity-50">{busy ? 'Sending…' : 'Send a test'}</button>}>
+      {!alerts.on ? <p className="text-sm text-trade-yellow">Off. TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing in Backend/engine/.env.</p>
+        : alerts.error ? <p className="text-sm text-trade-red">Telegram didn't take the last message: {alerts.error}</p>
+        : dayDone ? <p className="text-sm text-trade-yellow">Paused until tomorrow, because your trading day is finished.</p>
+        : <p className="text-sm text-text-secondary">{sends ? `Sends new ${sends} Candle Range setups` : 'Setups are switched off'}{settings.flow_alerts ? ' and order flow marks at the edge of a range' : ''}. TradeForge and MT5 have to be open.</p>}
+      {alerts.log.length > 0 && <ul className="mt-3 divide-y divide-trade-border text-sm">{alerts.log.map((x) => (
+        <li key={x.at + x.title} className="py-2"><span className="flex justify-between gap-3"><span className="text-text-primary min-w-0">{x.title.replace(/^[A-Z0-9]+(?= \d+h)/, nice)}</span><span className="text-xs text-text-secondary whitespace-nowrap">{when(x.at)}</span></span>
+          <span className={`text-xs ${x.result.startsWith('sent') ? 'text-trade-green' : x.result.startsWith('not delivered') ? 'text-trade-red' : 'text-text-secondary'}`}>{x.result.charAt(0).toUpperCase() + x.result.slice(1)}</span></li>
+      ))}</ul>}
+    </Card>
+  );
+};
+
 const TodayTab: React.FC = () => {
-  const [data, setData] = useState<{ today: Today; read: number } | null>(null);
+  const [data, setData] = useState<{ today: Today; read: number } | null>(() => kept.get('today') ?? null);
   const [live, setLive] = useState<{ prices: Prices; floating: number; open: number } | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -341,30 +374,22 @@ const TodayTab: React.FC = () => {
   const load = useCallback(async () => {
     try {
       const today = (await desk.today()).data;
-      setData({ today, read: Date.now() });
+      const fresh = { today, read: Date.now() };
+      kept.set('today', fresh);
+      setData(fresh);
       setError('');
     } catch (err) {
       setError(problem(err, 'The Day Desk could not load. Is the backend running?'));
     }
   }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEffect(() => every(load, 20000), [load]);
   // Prices and the open result every 3 seconds, only while you look at the page.
   const connected = !!data?.today.connected;
   useEffect(() => {
     if (!connected) { setLive(null); return; }
-    let stop = false, t = 0;
-    const tick = async () => {
-      if (!document.hidden) {
-        try { const res = await desk.live(); if (!stop) setLive(res.data); } catch { if (!stop) setLive(null); }
-      }
-      if (!stop) t = window.setTimeout(tick, 3000);
-    };
-    tick();
-    return () => { stop = true; clearTimeout(t); };
+    return every(async (wanted) => {
+      try { const res = await desk.live(); if (wanted()) setLive(res.data); } catch { if (wanted()) setLive(null); }
+    }, 3000);
   }, [connected]);
   // A trade was opened or closed: read the whole day again instead of waiting.
   const opened = useRef<number | null>(null);
@@ -388,7 +413,7 @@ const TodayTab: React.FC = () => {
   return (
     <div className="space-y-5 tf-in">
       {error && <p className="text-trade-red text-sm">{error}</p>}
-      {d.connected && d.day && d.account ? <DayCard day={d.day} currency={d.account.currency} most={d.settings.max_trades} floating={live && d.day.open > 0 ? live.floating : d.day.floating} /> : (
+      {d.connected && d.day && d.account ? <DayCard day={d.day} currency={d.account.currency} most={d.settings.max_trades} floating={live && live.open === d.day.counted_open ? live.floating : d.day.floating} /> : (
         <section className="glass p-6 border-trade-red/40"><h2 className="text-lg font-bold">MT5 isn't connected</h2>
           <p className="text-text-secondary text-sm mt-1">{d.error}</p></section>
       )}
@@ -397,6 +422,7 @@ const TodayTab: React.FC = () => {
           <span>{d.account.trade_mode === 'DEMO' ? 'Demo' : d.account.trade_mode} account {d.account.login}, balance {d.account.currency} {num(d.account.balance)}. Only trades you place by hand count.</span></span> : <span />}
         <button className="btn-ghost text-xs" onClick={() => setEditing(!editing)}><Settings2 className="w-3 h-3" />{editing ? 'Close' : 'Change plan'}</button>
       </div>
+      {d.connected && d.day && <ChallengeCard day={d.day} floating={live && live.open === d.day.counted_open ? live.floating : d.day.floating} onChanged={load} />}
       {editing && <SettingsForm settings={d.settings} onSaved={() => { setEditing(false); load(); }} />}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 min-w-0 space-y-5">{d.ranges ? <><RangeCard rows={d.ranges} prices={live?.prices ?? {}} read={data.read} btc={d.btc_trend} onUse={use} onFlow={openFlow} />
@@ -404,6 +430,7 @@ const TodayTab: React.FC = () => {
         <div className="space-y-5 min-w-0">
           <LotCard symbols={d.symbols} preset={preset} />
           {d.ranges && <Sessions rows={d.sessions} />}
+          {d.alerts && <AlertsCard alerts={d.alerts} settings={d.settings} dayDone={!!d.day && !d.day.can_trade} onTested={load} />}
           <News news={d.news} />
         </div>
       </div>

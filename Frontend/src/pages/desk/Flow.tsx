@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity } from 'lucide-react';
-import { desk } from '../../api/client';
+import { desk, kept } from '../../api/client';
+import { every } from '../../components/life';
 import { Card, clock, nice, num, problem, quote } from './shared';
 import type { FlowNote, Range } from './shared';
 
@@ -99,16 +100,13 @@ export const FlowCard: React.FC<{ symbols: string[]; symbol: string; onSymbol: (
   const [d, setD] = useState<FlowData | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    let stop = false, t = 0;
+    const key = `flow ${symbol} ${minutes}`;
     setError('');
-    const load = async () => {
-      if (!document.hidden) {
-        try { const r = await desk.flow(symbol, minutes); if (!stop) { setD(r.data); setError(''); } } catch (e) { if (!stop) { setD(null); setError(problem(e, 'Order flow could not be read')); } }
-      }
-      if (!stop) t = window.setTimeout(load, 15000);
-    };
-    load();
-    return () => { stop = true; clearTimeout(t); };
+    if (kept.has(key)) setD(kept.get(key));
+    return every(async (wanted) => {
+      try { const r = await desk.flow(symbol, minutes); kept.set(key, r.data); if (wanted()) { setD(r.data); setError(''); } }
+      catch (e) { if (wanted()) { setD(null); setError(problem(e, 'Order flow could not be read')); } }
+    }, 15000);
   }, [symbol, minutes]);
   const shown = d && d.symbol === symbol && d.minutes === minutes ? d : null;
   const last = shown ? [...shown.bars].reverse().find((b) => sign(b)) : undefined;

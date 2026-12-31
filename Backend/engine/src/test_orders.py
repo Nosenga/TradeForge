@@ -62,7 +62,7 @@ def env(monkeypatch):
     database = types.ModuleType("database")
 
     @contextlib.contextmanager
-    def db_connection():
+    def db_connection(read_only=False):
         yield conn
 
     database.db_connection = db_connection

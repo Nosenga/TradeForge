@@ -5,6 +5,7 @@ import os
 from contextlib import contextmanager
 from dotenv import load_dotenv
 import time
+import weakref
 
 load_dotenv()
 
@@ -12,16 +13,27 @@ load_dotenv()
 # CONNECTION POOL
 # ============================================
 
+# The database is far away (each round trip costs a good part of a second), so connections are kept and reused.
+# Without the timeouts a lost network could leave a request waiting for ever.
+CONNECT = dict(connect_timeout=10, keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+KEEP_OPEN = 6                      # idle connections that stay open; psycopg2 closes the rest
+PING_AFTER = 45                    # seconds of rest after which a connection is tested before use
+
 try:
-    connection_pool = pool.SimpleConnectionPool(
+    connection_pool = pool.ThreadedConnectionPool(      # used from several threads at once
         1,    # min connections
         20,   # max connections (increased from 10)
-        os.getenv("DATABASE_URL")
+        os.getenv("DATABASE_URL"),
+        **CONNECT
     )
+    connection_pool.minconn = KEEP_OPEN                 # open one now, keep more once they are needed
     print("✅ Connection pool created")
 except Exception as e:
     print(f"❌ Failed to create connection pool: {e}")
     connection_pool = None
+
+
+_last_used = weakref.WeakKeyDictionary()
 
 
 def get_database_connection(max_retries=3):
@@ -30,37 +42,54 @@ def get_database_connection(max_retries=3):
         print("❌ Connection pool is None")
         return None
 
-    for attempt in range(max_retries):
+    failed = 0
+    while True:
         try:
             conn = connection_pool.getconn()
         except Exception as e:
-            if attempt < max_retries - 1:
-                time.sleep(0.5 * (attempt + 1))
+            failed += 1
+            if failed < max_retries:
+                time.sleep(0.5 * failed)
                 continue
             print(f"❌ Failed to get connection after {max_retries} attempts: {e}")
             return None
-        
+
+        # Used a moment ago: it is alive. Testing it every time cost two extra round trips per query.
+        rested = time.monotonic() - _last_used.get(conn, float("-inf"))
+        if not conn.closed and rested < PING_AFTER:
+            return conn
+
         # Test the connection is alive
         try:
+            conn.autocommit = True                 # one round trip instead of three
             cur = conn.cursor()
             cur.execute("SELECT 1")
             cur.close()
+            conn.autocommit = False
             return conn
         except Exception as e:
-            # Connection is dead — discard it and retry
+            # Dead: throw it away and take the next one. After the PC slept every kept connection can be dead,
+            # so only a brand new one that doesn't work counts as a failure.
             try:
                 connection_pool.putconn(conn, close=True)
             except Exception:
                 pass
-            
-            if attempt < max_retries - 1:
-                time.sleep(0.5 * (attempt + 1))
-                continue
-            else:
-                print(f"❌ Connection failed health check after {max_retries} attempts: {e}")
-                return None
-        
-    
+            if rested == float("inf"):
+                failed += 1
+                if failed >= max_retries:
+                    print(f"❌ Connection failed health check after {max_retries} attempts: {e}")
+                    return None
+                time.sleep(0.5 * failed)
+
+
+def warm_up(count=3):
+    """Open a few connections before the first page asks for them: a new one takes several round trips."""
+    if not connection_pool:
+        return
+    held = [c for c in (get_database_connection(1) for _ in range(count)) if c is not None]
+    for conn in held:
+        _last_used[conn] = time.monotonic()
+        release_connection(conn)
 
 
 def release_connection(conn):
@@ -74,13 +103,18 @@ def release_connection(conn):
 
 
 @contextmanager
-def db_connection():
-    """Context manager that guarantees connection release."""
+def db_connection(read_only=False):
+    """Context manager that guarantees connection release.
+
+    read_only=True is for a single SELECT: without a transaction around it, it is one round trip instead of three."""
     conn = get_database_connection()
     if conn is None:
         raise Exception("❌ Failed to get database connection")
     try:
+        if read_only:
+            conn.autocommit = True
         yield conn
+        _last_used[conn] = time.monotonic()
     except (psycopg2.InterfaceError, psycopg2.OperationalError) as e:
 
         print(f"❌ Database connection error: {e}")
@@ -92,9 +126,36 @@ def db_connection():
     finally:
         try:
             if not conn.closed:
+                if read_only:
+                    conn.autocommit = False
                 connection_pool.putconn(conn)
         except Exception:
-            pass
+            try:
+                connection_pool.putconn(conn, close=True)      # never lose a place in the pool
+            except Exception:
+                pass
+
+
+# Newest table and columns of every part of TradeForge. All there = nothing to create.
+NEEDED = {"users": "id", "market_data": "volume", "orders": "order_id", "positions": "position_id", "bots": "max_spread_atr", "paper_accounts": "id",
+          "desk_settings": "alerted", "desk_journal": "followed_plan"}
+
+
+def tables_ready():
+    """True when every table is there already. One question instead of 25 round trips at every start."""
+    try:
+        with db_connection(read_only=True) as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("SELECT table_name, column_name FROM information_schema.columns "
+                            "WHERE table_schema = ANY(current_schemas(false)) AND table_name = ANY(%s)", (list(NEEDED),))
+                have = set(cur.fetchall())
+            finally:
+                cur.close()
+        return all(pair in have for pair in NEEDED.items())
+    except Exception as e:
+        print(f"⚠️  Could not check the tables, creating them instead: {e}")
+        return False
 
 
 # ============================================
@@ -158,7 +219,7 @@ def insert_market_data(symbol, timeframe, df):
 
 def get_market_data(symbol, timeframe, limit=100):
     """Get market data from database."""
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("""
@@ -185,7 +246,7 @@ def get_market_data(symbol, timeframe, limit=100):
 
 def get_latest_price(symbol):
     """Get latest price."""
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("""
@@ -238,7 +299,7 @@ def create_users_table():
 
 def get_user_by_username(username):
     """Get user by username."""
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("""
@@ -262,7 +323,7 @@ def get_user_by_username(username):
 
 def get_user_by_email(email):
     """Get user by email."""
-    with db_connection() as conn:
+    with db_connection(read_only=True) as conn:
         cur = conn.cursor()
         try:
             cur.execute("""

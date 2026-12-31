@@ -14,6 +14,27 @@ export const useNow = (ms = 1000) => {
   return now;
 };
 
+/** Run `job` now and again `ms` after it finished. Never two at once, not while the page is hidden, and straight away when you
+ *  come back to it. Returns the function that stops it. `job` gets a check that says if its answer is still wanted. */
+export const every = (job: (wanted: () => boolean) => Promise<unknown>, ms: number) => {
+  let stop = false, busy = false, t = 0, last = 0;
+  const run = async () => {
+    clearTimeout(t);
+    if (stop || busy) return;
+    if (!document.hidden) {
+      busy = true;
+      try { await job(() => !stop); } catch { /* the job says itself what went wrong */ }
+      busy = false;
+      last = Date.now();
+    }
+    if (!stop) { clearTimeout(t); t = window.setTimeout(run, ms); }
+  };
+  const back = () => { if (!document.hidden && Date.now() - last > Math.min(ms, 5000)) run(); };
+  document.addEventListener('visibilitychange', back);
+  run();
+  return () => { stop = true; clearTimeout(t); document.removeEventListener('visibilitychange', back); };
+};
+
 /** A number that counts to its new value, and flashes green or red when `flash` is set. */
 export const Num: React.FC<{ value: number; show: (n: number) => string; className?: string; flash?: boolean }> = ({ value, show, className = '', flash }) => {
   const node = useRef<HTMLSpanElement>(null);

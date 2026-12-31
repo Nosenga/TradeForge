@@ -4,10 +4,11 @@ import {
   CandlestickSeries, ColorType, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
-import { ArrowDown, ArrowUp, Layers, Minus, Target } from 'lucide-react';
-import { desk } from '../api/client';
-import { Num, countdown, useNow } from '../components/life';
+import { ArrowDown, ArrowUp, Layers, Maximize2, Minimize2, Minus, Target } from 'lucide-react';
+import { desk, kept } from '../api/client';
+import { Num, countdown, every, useNow } from '../components/life';
 import { ema } from '../lib/ta';
+import { DrawingBar, DrawingLayer, useDrawings } from './chart/Drawings';
 import { Card, clock, local, nice, num, problem, quote, signed } from './desk/shared';
 import type { Range } from './desk/shared';
 
@@ -16,7 +17,7 @@ interface Level { kind: string; name: string; side: 'above' | 'below'; price: nu
 interface Smc { levels: Level[]; lean: { side: 'UP' | 'DOWN' | null; reasons: { vote: number; text: string }[]; record: { n: number; right: number; rose: number; from: string } | null } }
 interface ChartData {
   symbol: string; minutes: number; digits: number; stale: boolean; candles: [number, number, number, number, number][];
-  flow: { real: boolean; bars: [number, number, number, number, number][] } | null; ranges: Range[]; setups: Setup[]; smc: Smc | null;
+  flow_loading?: boolean; flow: { real: boolean; bars: [number, number, number, number, number][] } | null; ranges: Range[]; setups: Setup[]; smc: Smc | null;
   open: { side: 'BUY' | 'SELL'; lots: number; entry: number; stop: number | null; target: number | null; profit: number }[];
   trades: { side: 'BUY' | 'SELL'; lots: number; entry: number; exit: number | null; opened: string; closed: string | null; profit: number; r: number | null }[];
 }
@@ -95,6 +96,7 @@ const Chart: React.FC = () => {
   const [live, setLive] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [hover, setHover] = useState<number | null>(null);
+  const [stage, setStage] = useState<{ chart: IChartApi; series: ISeriesApi<any> } | null>(null);      // for the drawings
   const now = useNow();
   const read = useRef(Date.now());
 
@@ -105,32 +107,42 @@ const Chart: React.FC = () => {
   const lines = useRef<IPriceLine[]>([]);
   const fitted = useRef('');
 
+  // Full screen: the chart with its drawing tools and layers. Browsers that can't do it (iPhone) get a chart that fills the window.
+  const panel = useRef<HTMLElement>(null);
+  const [full, setFull] = useState(false);
+  const toggleFull = () => {
+    if (full) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false); return; }
+    setFull(true);
+    panel.current?.requestFullscreen?.().catch(() => { /* it still fills the window */ });
+  };
+  useEffect(() => {
+    if (!full) return;
+    const change = () => { if (!document.fullscreenElement) setFull(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setFull(false); };
+    document.addEventListener('fullscreenchange', change);
+    window.addEventListener('keydown', key);
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('fullscreenchange', change); window.removeEventListener('keydown', key); document.body.style.overflow = ''; };
+  }, [full]);
+
   const { symbol, minutes } = pick;
+  const drawings = useDrawings(symbol);
   const shown = data && data.symbol === symbol && data.minutes === minutes ? data : null;
   useEffect(() => { localStorage.setItem('tf-chart', JSON.stringify(pick)); }, [pick]);
   useEffect(() => { localStorage.setItem('tf-chart-layers', JSON.stringify(on)); }, [on]);
 
   useEffect(() => {
-    let stop = false, t = 0;
+    const key = `chart ${symbol} ${minutes}`, last = kept.get(key);
     setError('');
     setLive(null);
-    const load = async () => {
-      if (!document.hidden) {
-        try { const r = await desk.chart(symbol, minutes); if (!stop) { read.current = Date.now(); setData(r.data); setError(''); } } catch (e) { if (!stop) setError(problem(e, 'The chart could not load. Is the backend running?')); }
-      }
-      if (!stop) t = window.setTimeout(load, 20000);
-    };
-    load();
-    return () => { stop = true; clearTimeout(t); };
+    if (last && Date.now() - last.read < 300000) { read.current = last.read; setData(last.data); }     // the new one is on its way
+    return every(async (wanted) => {
+      try { const r = await desk.chart(symbol, minutes); kept.set(key, { data: r.data, read: Date.now() }); if (wanted()) { read.current = Date.now(); setData(r.data); setError(''); } }
+      catch (e) { if (wanted()) setError(problem(e, 'The chart could not load. Is the backend running?')); }
+    }, 20000);
   }, [symbol, minutes]);
   useEffect(() => {
-    let stop = false, t = 0;
-    const tick = async () => {
-      if (!document.hidden) { try { const p = (await desk.live()).data.prices[symbol]; if (!stop && p) setLive(p); } catch { /* the next full load says what is wrong */ } }
-      if (!stop) t = window.setTimeout(tick, 3000);
-    };
-    tick();
-    return () => { stop = true; clearTimeout(t); };
+    return every(async (wanted) => { const p = (await desk.live()).data.prices[symbol]; if (wanted() && p) setLive(p); }, 3000);
   }, [symbol]);
 
   // One chart for the life of the page.
@@ -150,7 +162,8 @@ const Chart: React.FC = () => {
     marks.current = createSeriesMarkers(s.current.candles, []);
     c.subscribeCrosshairMove((e) => setHover(e.time ? (e.time as number) : null));
     chart.current = c;
-    return () => { c.remove(); chart.current = null; };
+    setStage({ chart: c, series: s.current.candles });
+    return () => { setStage(null); c.remove(); chart.current = null; };
   }, []);
 
   const times = useMemo(() => shown?.candles.map((c) => shift(c[0], minutes)) ?? [], [shown, minutes]);
@@ -230,10 +243,13 @@ const Chart: React.FC = () => {
         <p className="text-sm text-text-secondary mt-1.5">Candle Range, order flow and likely sweeps on one chart. Switch off what you don't need.</p>
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_21rem] gap-5 items-start tf-in">
-        <section className="glass p-3 sm:p-5 min-w-0">
+        <section ref={panel} className={full ? 'tf-full' : 'glass p-3 sm:p-5 min-w-0'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1">{SYMBOLS.map((x) => <Pill key={x} on={x === symbol} onClick={() => setPick({ ...pick, symbol: x })}>{nice(x)}</Pill>)}</div>
-            <div className="flex gap-1">{FRAMES.map(([m, name]) => <Pill key={m} on={m === minutes} onClick={() => setPick({ ...pick, minutes: m })}>{name}</Pill>)}</div>
+            <div className="flex gap-1">{FRAMES.map(([m, name]) => <Pill key={m} on={m === minutes} onClick={() => setPick({ ...pick, minutes: m })}>{name}</Pill>)}
+              <button type="button" onClick={toggleFull} aria-pressed={full} title={full ? 'Close full screen (Esc)' : 'Full screen'} aria-label={full ? 'Close full screen' : 'Full screen'}
+                className="ml-1 px-2 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-trade-elevated transition-colors">
+                {full ? <><Minimize2 className="w-4 h-4" />Close</> : <Maximize2 className="w-4 h-4" />}</button></div>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3 pt-3 border-t border-trade-border" role="group" aria-label="Layers">
             {LAYERS.map((l) => (
@@ -243,19 +259,21 @@ const Chart: React.FC = () => {
               </label>
             ))}
           </div>
-          <div className="min-h-[2.5rem] mt-3 text-xs text-text-secondary flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
+          <DrawingBar store={drawings} ready={!!shown} />
+          <div className="min-h-[2.5rem] mt-2 text-xs text-text-secondary flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
             {bar ? (<><span>O {quote(symbol, bar[1])}</span><span>H {quote(symbol, bar[2])}</span><span>L {quote(symbol, bar[3])}</span><span>C {quote(symbol, bar[4])}</span>
               {flowBar && <span className="font-sans">{Math.abs(flowBar[2])}% net {flowBar[2] >= 0 ? 'buying' : 'selling'}{flowBar[3] ? `, heavy ${flowBar[3] > 0 ? 'selling' : 'buying'} absorbed` : flowBar[4] ? `, new ${flowBar[4] > 0 ? 'low' : 'high'} without new ${flowBar[4] > 0 ? 'selling' : 'buying'}` : ''}</span>}</>
             ) : shown ? <span className="flex items-center gap-3 text-base text-text-primary font-bold">{nice(symbol)} <Num value={price} show={(n) => quote(symbol, n)} flash />{shown.stale && <span className="text-xs font-sans font-normal text-trade-yellow">Market closed</span>}</span> : null}
           </div>
-          <div className="relative">
-            <div ref={box} className="w-full h-[430px] sm:h-[600px]" role="img" aria-label={`${nice(symbol)} candles`} />
+          <div className={full ? 'relative flex-1 min-h-0' : 'relative'}>
+            <div ref={box} className={full ? 'absolute inset-0' : 'w-full h-[430px] sm:h-[600px]'} role="img" aria-label={`${nice(symbol)} candles`} />
+            {stage && shown && <DrawingLayer store={drawings} chart={stage.chart} series={stage.series} candles={shown.candles} minutes={minutes} />}
             {!shown && <div className="absolute inset-0 z-10 flex items-center justify-center text-sm text-text-secondary text-center p-6">{error || 'Loading the chart…'}</div>}
           </div>
           {shown && error && <p className="text-xs text-trade-yellow mt-2">Not updated: {error}</p>}
-          <div className="text-xs text-text-secondary mt-3 space-y-1">
+          <div className={full ? 'hidden' : 'text-xs text-text-secondary mt-3 space-y-1'}>
             {on.flow && (shown?.flow ? <p>Lower chart: buying minus selling per candle, the violet line adds it up. Gold square = absorption, violet dot = divergence. {shown.flow.real ? 'Real numbers from Binance.' : 'An estimate from MT5, about as good as the candle\'s colour.'}</p>
-              : minutes > 60 ? <p>Order flow is shown on the 5m, 15m and 1h charts.</p> : shown && <p>No order flow for this market right now.</p>)}
+              : minutes > 60 ? <p>Order flow is shown on the 5m, 15m and 1h charts.</p> : shown && <p>{shown.flow_loading ? 'Order flow is still loading from MT5. It appears by itself.' : 'No order flow for this market right now.'}</p>)}
             {on.past && done.length > 0 && <p>Past setups on this chart: {done.filter((x) => x.r! > 0).length} of {done.length} made money, {signed(done.reduce((a, x) => a + x.r!, 0))}R in all, spread included. This is only the last week or so. The long test found no edge in the bare rules.</p>}
           </div>
         </section>

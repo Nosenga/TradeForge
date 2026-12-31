@@ -152,7 +152,7 @@ class OrderManager:
     @staticmethod
     def get_orders(user_id: int, status: str = None) -> List[dict]:
         """Get orders for a user."""
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 query = "SELECT * FROM orders WHERE user_id = %s"
@@ -305,7 +305,7 @@ class OrderManager:
 
     @staticmethod
     def get_positions(user_id: int) -> List[dict]:
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 cur.execute("SELECT * FROM positions WHERE user_id = %s AND status = 'OPEN' ORDER BY open_time DESC", (user_id,))

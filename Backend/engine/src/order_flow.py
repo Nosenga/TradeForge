@@ -2,7 +2,9 @@
 
 Delta = buying minus selling with market orders. Bitcoin's is real: Binance publishes it for free. Gold, silver, NAS100
 and currencies have no free source, so theirs is an ESTIMATE from MT5: each minute's quotes are shared between buyers and sellers
-by how far the price moved (bulk volume classification). Every answer says which one it is. On HFM's own Bitcoin quotes
+by how far the price moved (bulk volume classification). It uses 1-minute candles: their number of quotes and last price are
+all it needs. Asking for the single quotes kept MT5 busy for about 18 seconds per day of quotes, and everything waited for it.
+Every answer says which one it is. On HFM's own Bitcoin quotes
 (499 candles, December 2026) it picked the real side 66% of the time, the colour of the candle 65%. Counting quotes up
 and down was a coin flip there. The two signs use the rules from the 30 December backtest:
 - absorption: volume 1.5x its average and 30% net selling, yet the candle closes in its upper half (mirror for buying)
@@ -24,8 +26,17 @@ SHOWN = 48                                            # candles on the chart
 STEP = 300                                            # the MT5 estimate is kept per 5 minutes
 KEEP = 10 * 86400                                     # the longest chart needs a week
 WARM_UP = 75 * 60                                     # what counts as a big minute comes from the hour before
-_cells, _klines = {}, {}
-_lock = threading.Lock()
+PATIENCE = 2.5                                        # seconds a page waits for quotes before it is shown without them
+RECENT = 120                                          # quotes this old are still good enough while newer ones are on their way
+_cells, _klines, _since = {}, {}, {}                  # _since: how far back a market has been read
+_jobs, _fresh = {}, {}
+_locks, _locks_lock = {}, threading.Lock()
+
+
+def _lock_for(name):
+    """One lock per market: gold doesn't have to wait until Bitcoin is read."""
+    with _locks_lock:
+        return _locks.setdefault(name, threading.Lock())
 
 
 def signs(o, h, l, c, volume, delta):
@@ -68,30 +79,86 @@ def reading(side, start, h, l, volume, delta, absorbed, diverged):
 
 # ------------------------------------------------------------------ where the numbers come from
 
-def share_quotes(times, bid, ask):
-    """{start of 5 minutes: (quotes, quotes for buyers minus for sellers)}. A minute with a big rise, measured against the
-    hour before it, goes mostly to the buyers; one that ends where it began is shared evenly."""
-    df = pd.DataFrame({"m": np.asarray(times, "int64") // 60, "p": (np.asarray(bid, float) + np.asarray(ask, float)) / 2})
-    g = df.groupby("m").agg(p=("p", "last"), n=("p", "size"))
+def share_minutes(times, close, quotes):
+    """{start of 5 minutes: (quotes, quotes for buyers minus for sellers)} from 1-minute candles. A minute with a big rise,
+    measured against the hour before it, goes mostly to the buyers; one that ends where it began is shared evenly."""
+    g = pd.DataFrame({"p": np.asarray(close, float), "n": np.asarray(quotes, float)}, index=np.asarray(times, "int64"))
     step = g["p"].diff()
     usual = step.rolling(60, min_periods=20).std()
     part = (step / usual.where(usual > 0)).clip(-2.5, 2.5).fillna(0) / 2.5
-    g = pd.DataFrame({"cell": g.index * 60 // STEP * STEP, "n": g["n"], "d": g["n"] * part}).groupby("cell").sum()
+    g = pd.DataFrame({"cell": g.index // STEP * STEP, "n": g["n"].to_numpy(), "d": (g["n"] * part).to_numpy()}).groupby("cell").sum()
     return {int(k): (float(n), float(d)) for k, n, d in zip(g.index, g["n"], g["d"])}
 
 
-def mt5_flow(mt5, name, first):
-    """share_quotes() from `first` (server time) until now. Finished cells are kept, so later calls read little."""
-    with _lock:
-        have = _cells.setdefault(name, {})
-        start = max(have) if have and min(have) <= first else first // STEP * STEP
-        ticks = mt5.copy_ticks_range(name, int(start) - WARM_UP, int(time.time()) + 2 * 86400, mt5.COPY_TICKS_INFO)
-        if ticks is not None and len(ticks) > 1:
-            good = ticks[(ticks["bid"] > 0) & (ticks["ask"] > 0)]
-            have.update({k: v for k, v in share_quotes(good["time"], good["bid"], good["ask"]).items() if k >= start})
-        for k in [k for k in have if k < max(have) - KEEP]:
+class StillReading(Exception):
+    """MT5 is still handing over the quotes. The reading goes on in the background; ask again in a moment."""
+
+
+def _fetch(mt5, name, have, a, b):
+    """Read [a, b). False when MT5 had nothing to give at all (it may still be downloading)."""
+    rows = mt5.copy_rates_range(name, mt5.TIMEFRAME_M1, a - WARM_UP, b)
+    if rows is None or len(rows) < 2:
+        return False
+    have.update({k: v for k, v in share_minutes(rows["time"], rows["close"], rows["tick_volume"]).items() if a <= k < b})
+    return True
+
+
+def _bring_up_to_date(mt5, name, first):
+    """Only what is missing: the newest cell again (it was still open), and older days when a longer chart asks for them.
+    Going by the oldest cell itself read everything again each time a market's first minutes had no quotes."""
+    have, end = _cells.setdefault(name, {}), int(time.time()) + 2 * 86400
+    known = _since.get(name) if have else None
+    if known is None:
+        if _fetch(mt5, name, have, first, end):
+            _since[name] = first
+    else:
+        _fetch(mt5, name, have, max(have), end)
+        if first < known and _fetch(mt5, name, have, first, known):
+            _since[name] = first
+    _fresh[name] = time.monotonic()
+    if have:
+        oldest = max(have) - KEEP
+        for k in [k for k in have if k < oldest]:
             del have[k]
-        return dict(have)
+        if name in _since:
+            _since[name] = max(_since[name], oldest)
+
+
+class _Job(threading.Thread):
+    """Brings one market up to date. Whoever needs it can wait for it as long as they like."""
+
+    def __init__(self, mt5, name, first):
+        super().__init__(daemon=True, name=f"quotes {name}")
+        self.began = time.monotonic()
+        self.asked, self.problem = (mt5, name, first), None
+
+    def run(self):
+        try:
+            _bring_up_to_date(*self.asked)
+        except Exception as e:  # noqa: BLE001  (passed on to whoever asked)
+            self.problem = e
+
+
+def mt5_flow(mt5, name, first, wait=PATIENCE):
+    """share_minutes() from `first` (server time) until now. Finished cells are kept, so later calls read little.
+    Waits `wait` seconds at most. Not done by then: what is known, if that is complete and recent, else StillReading."""
+    first, until = int(first) // STEP * STEP, time.monotonic() + wait
+    while True:
+        with _lock_for(name):
+            job = _jobs.get(name)
+            if job is None or not job.is_alive():
+                job = _jobs[name] = _Job(mt5, name, first)
+                job.start()
+        job.join(max(0.0, min(until, job.began + wait) - time.monotonic()))     # known to be slow: nobody waits again
+        if job.is_alive():
+            break
+        if job.problem:
+            raise job.problem
+        if job.asked[2] <= first:
+            return dict(_cells.get(name, {}))
+    if _since.get(name, first + 1) <= first and time.monotonic() - _fresh.get(name, float("-inf")) < RECENT:
+        return dict(_cells[name])
+    raise StillReading("MT5 is still loading the quotes for this market")
 
 
 def binance(pair, minutes, count):
@@ -106,7 +173,7 @@ def binance(pair, minutes, count):
     return kept
 
 
-def read(mt5, name, symbol, minutes=15, shown=SHOWN, estimate=False):
+def read(mt5, name, symbol, minutes=15, shown=SHOWN, estimate=False, wait=PATIENCE):
     """Candles with volume and delta, oldest first (the last one is still open), or None without MT5 candles."""
     from lab.data import server_to_utc
     count = shown + LOOK + 1
@@ -127,7 +194,7 @@ def read(mt5, name, symbol, minutes=15, shown=SHOWN, estimate=False):
     if got is not None:
         pairs = [got.get(int(t), (0.0, 0.0)) for t in out["t"]]
     else:
-        kept = mt5_flow(mt5, name, int(server[0]))
+        kept = mt5_flow(mt5, name, int(server[0]), wait)
         cells = [[kept.get(int(s) + k, (0, 0)) for k in range(0, minutes * 60, STEP)] for s in server]
         pairs = [(sum(n for n, _ in x), sum(d for _, d in x)) for x in cells]
     out["volume"], out["delta"] = np.array(pairs, float).T
@@ -146,6 +213,22 @@ def for_side(f, side, since, level):
         return None
     closed = {k: f[k][:-1] for k in ("h", "l", "volume", "delta", "absorbed", "diverged")}
     return {**reading(1 if side == "BUY" else -1, int(a[0]), **closed), "real": f["real"]}
+
+
+def mark_at(f, side, since, level, now=None):
+    """The newest absorption or divergence mark that agrees with `side`, on a candle that traded beyond the level and closed
+    in the last half hour: {why, at, real} or None."""
+    if f is None or not f["volume"].any():
+        return None
+    want, step, now = 1 if side == "BUY" else -1, int(f["t"][-1] - f["t"][-2]), now or time.time()
+    for i in range(len(f["t"]) - 2, -1, -1):                             # the last candle is still open
+        if f["t"][i] < since or now - f["t"][i] - step > 1800:
+            return None
+        if (f["l"][i] < level if side == "BUY" else f["h"][i] > level):
+            for k, x in (("a", f["absorbed"][i]), ("d", f["diverged"][i])):
+                if x == want:
+                    return {"why": SAY[k, want], "at": int(f["t"][i]), "real": f["real"]}
+    return None
 
 
 def compare(mt5, name, symbol="BTCUSD"):

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { every } from './life';
 import toast from 'react-hot-toast';
 import { MonitorSmartphone, OctagonX, RefreshCw } from 'lucide-react';
 import { mt5 } from '../api/client';
@@ -56,9 +57,7 @@ const Mt5Panel: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    load();
-    const t = setInterval(load, 30000);
-    return () => clearInterval(t);
+    return every(load, 30000);
   }, [load]);
 
   const closeAll = async () => {

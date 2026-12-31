@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { every } from '../components/life';
 import { useAuth } from '../context/AuthContext';
 import { dashboard as dashboardApi, marketOverview, marketStatus, news as newsApi } from '../api/client';
 import { Skeleton, SkeletonStats } from '../components/Skeleton';
@@ -95,9 +96,8 @@ const Dashboard: React.FC = () => {
   const [marketStatusData, setMarketStatusData] = useState<any>(null);
 
   useEffect(() => {
-    fetchData(true);
-    const interval = setInterval(() => fetchData(false), 30000);
-    return () => clearInterval(interval);
+    let first = true;
+    return every(() => { const now = fetchData(first); first = false; return now; }, 30000);
   }, []);
 
   const fetchData = async (isInitial = false) => {
@@ -105,17 +105,15 @@ const Dashboard: React.FC = () => {
     else setRefreshing(true);
     
     try {
-      const [dashResponse, marketResponse, statusResponse, newsResponse] = await Promise.all([
-        dashboardApi.getSummary(),
-        marketOverview.get(),
-        marketStatus.get(),
-        newsApi.get()
+      // Each part appears when it's there. The news site being slow or down must not hold up your own numbers.
+      const extra = Promise.allSettled([
+        marketOverview.get().then((r) => setMarketData(r.data.markets || [])),
+        marketStatus.get().then((r) => setMarketStatusData(r.data)),
+        newsApi.get().then((r) => setNewsData(r.data.news || [])),
       ]);
-      
-      setData(dashResponse.data);
-      setMarketData(marketResponse.data.markets || []);
-      setMarketStatusData(statusResponse.data);
-      setNewsData(newsResponse.data.news || []);
+      setData((await dashboardApi.getSummary()).data);
+      setLoading(false);
+      await extra;
       setLastUpdated(new Date());
       setError('');
     } catch (err: any) {
