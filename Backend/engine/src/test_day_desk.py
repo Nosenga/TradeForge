@@ -1,0 +1,149 @@
+"""Day Desk rules, with a pretend MT5: no terminal, no database, no Telegram."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace as NS
+
+import pytest
+
+import day_desk as dd
+
+NOW = datetime(2026, 12, 31, 14, 0, tzinfo=timezone.utc)
+S = dict(dd.DEFAULTS)
+START = dd.day_start(NOW)
+
+
+def trade(profit, closed=True, hours=2, **kw):
+    t = START + timedelta(hours=hours)
+    return {"opened": t, "closed": t + timedelta(hours=1) if closed else None, "profit": profit, "risk": 100.0, "symbol": "XAUUSD", "side": "BUY",
+            "lots": 0.1, "entry": 3700.0, "exit": 3710.0 if closed else None, "note": None,
+            "setup": None, "flow": None, "followed_plan": None, **kw}
+
+
+def test_the_day_starts_at_midnight_in_south_africa():
+    assert START == datetime(2026, 12, 30, 22, 0)
+
+
+@pytest.mark.parametrize("trades,status", [
+    ([], "OK"),
+    ([trade(320)], "GOAL"),
+    ([trade(100), trade(210, closed=False)], "GOAL_OPEN"),
+    ([trade(-150), trade(-160, closed=False)], "LIMIT"),
+    ([trade(10), trade(-5, hours=3), trade(20, hours=4)], "MAX_TRADES"),
+    ([trade(500, hours=-10)], "OK"),                         # yesterday's win doesn't count
+])
+def test_day_state(trades, status):
+    d = dd.day_state(S, 15000 + sum(t["profit"] for t in trades if t["closed"] and t["closed"] >= START), trades, START, 300)
+    assert d["status"] == status and d["can_trade"] == (status == "OK")
+    assert d["limit"] == 300 and d["risk"] == 150
+
+
+def test_limit_uses_the_balance_before_todays_trades():
+    d = dd.day_state(S, 9900, [trade(-100)], START, 300)
+    assert d["limit"] == 200 and d["left_to_limit"] == 100
+
+
+def test_goal_check():
+    assert dd.goal_check(300, 16.5, 1650, 1)["level"] == "high"
+    assert dd.goal_check(300, 16.5, 1650, 1)["balance_needed"] == 15000
+    assert dd.goal_check(300, 150, 15000, 1)["level"] == "ok"
+    assert dd.goal_check(300, 300, 30000, 1)["level"] == "low"
+    assert dd.goal_check(None, 150, 15000, 1) is None
+
+
+def test_lots_round_down_and_warn_when_the_smallest_is_too_big():
+    p = dd.lot_plan(15000, 150, 10000, 0.01, 0.01, 50)
+    assert p["lots"] == 0.01 and p["loss"] == 100 and not p["too_big"]
+    p = dd.lot_plan(1650, 16.5, 10000, 0.01, 0.01, 50)
+    assert p["too_big"] and p["percent"] == pytest.approx(6.06)
+    assert dd.lot_plan(1650, 0, 10000, 0.01, 0.01, 50) is None
+
+
+def test_alert_goes_out_once_per_status_per_day():
+    day = {"status": "GOAL", "text": "Done", "total": 310.0}
+    msg, sent = dd.pending_alert(day, "", "2026-12-31")
+    assert "310" in msg
+    assert dd.pending_alert(day, sent, "2026-12-31") == (None, sent)
+    assert dd.pending_alert(day, sent, "2027-01-01")[0]
+    assert dd.pending_alert({**day, "status": "LIMIT"}, sent, "2026-12-31")[1] == "2026-12-31:GOAL,LIMIT"
+    assert dd.pending_alert({**day, "status": "OK"}, "", "2026-12-31")[0] is None
+
+
+def test_sessions_open_and_weekend():
+    s = {x["name"]: x for x in dd.sessions(datetime(2026, 12, 30, 15, 0, tzinfo=timezone.utc))}
+    assert s["London"]["open"] and s["New York"]["open"] and not s["Tokyo"]["open"]
+    s = {x["name"]: x for x in dd.sessions(datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc))}       # Saturday
+    assert s["London"]["opens"].startswith("2027-01-04T08:00")
+
+
+def fake_mt5(positions=()):
+    # Server time = New York + 7h. 2026-12-31 12:00 server = 10:00 UTC.
+    t = int(datetime(2026, 12, 31, 12, tzinfo=timezone.utc).timestamp())
+    deal = lambda pid, entry, typ, price, profit=0.0, magic=0, dt=0: NS(     # noqa: E731
+        position_id=pid, entry=entry, type=typ, price=price, volume=0.1, profit=profit, commission=-1.0 if entry else 0.0,
+        swap=0.0, fee=0.0, magic=magic, time=t + dt, symbol="XAUUSD")
+    deals = [deal(1, 0, 0, 3700), deal(1, 1, 1, 3710, 100, dt=3600),           # hand-made buy, closed
+             deal(2, 0, 1, 3700), deal(3, 0, 0, 3700, magic=771000001),        # hand-made sell, open; Alpha's trade
+             deal(0, 0, 2, 0, 5000)]                                          # deposit
+    orders = [NS(position_id=1, sl=0.0, time_setup=t), NS(position_id=1, sl=3695.0, time_setup=t + 60)]
+    return NS(DEAL_TYPE_BUY=0, DEAL_TYPE_SELL=1, DEAL_ENTRY_IN=0, ORDER_TYPE_BUY=0, ORDER_TYPE_SELL=1,
+              history_deals_get=lambda a, b: deals, history_orders_get=lambda a, b: orders, positions_get=lambda: positions,
+              order_calc_profit=lambda kind, sym, lots, a, b: (b - a) * lots * 100 * (1 if kind == 0 else -1))
+
+
+def test_reading_trades_from_mt5():
+    rows = dd.read_trades(fake_mt5([NS(ticket=2, sl=3705.0, profit=-20.0, swap=0.0)]), 123)
+    a, b = rows
+    assert len(rows) == 2 and a["position_id"] == 1 and b["position_id"] == 2       # the bot's trade is left out
+    assert a["side"] == "BUY" and a["profit"] == 99 and a["stop"] == 3695 and a["risk"] == 50
+    assert a["opened"] == datetime(2026, 12, 31, 10, 0) and a["closed"] == datetime(2026, 12, 31, 11, 0)
+    assert b["side"] == "SELL" and b["closed"] is None and b["profit"] == -20 and b["risk"] == 50
+
+
+def test_journal_statistics():
+    rows = [trade(200, setup="Candle Range", flow="agrees"), trade(-100, setup="Candle Range", flow="against", hours=3),
+            trade(-100, hours=4), trade(-50, hours=5), trade(10, closed=False, hours=6), trade(30, risk=None, hours=30)]
+    v = dd.journal_view(rows, S)["stats"]
+    assert v["closed"] == 5 and v["profit"] == -20 and v["no_stop"] == 1
+    assert v["extra_trades"] == 1 and v["extra_profit"] == -50                       # the 4th trade of the day
+    flow = {r["name"]: r for r in v["range_by_flow"]}
+    assert flow["agrees"]["avg_r"] == 2 and flow["against"]["avg_r"] == -1
+
+
+def test_goal_in_rand_on_a_dollar_account():
+    tick = {"USDZAR": NS(bid=20.0)}
+    mt5 = NS(symbol_info=lambda s: NS(visible=True) if s in tick else None, symbol_info_tick=tick.get)
+    assert dd.rate_to(mt5, "ZAR", "USD") == pytest.approx(0.05)
+    assert dd.rate_to(mt5, "ZAR", "ZAR") == 1
+    assert dd.rate_to(mt5, "ZAR", "EUR") is None
+
+
+def test_routes_are_for_the_owner_only(monkeypatch):
+    monkeypatch.setenv("MT5_OWNER_USERNAME", "me")
+    assert dd.require_owner({"username": "me"})["username"] == "me"
+    with pytest.raises(dd.HTTPException):
+        dd.require_owner({"username": "you"})
+
+
+def test_a_trade_split_over_three_tps_counts_once():
+    parts = [trade(10), trade(20, hours=2.01), trade(-30, hours=2.02)]
+    m = dd.merge_ideas(parts)
+    assert len(m) == 1 and m[0]["profit"] == 0 and m[0]["risk"] == 300 and m[0]["lots"] == 0.3 and m[0]["parts"] == 3
+    assert dd.day_state(S, 15000, parts, START, 300)["taken"] == 1
+    assert len(dd.merge_ideas([trade(1), trade(1, hours=2.2)])) == 2
+
+
+def test_lots_split_over_the_targets():
+    runner = dd.SPLITS["runner"]
+    assert dd.split_lots(0.10, runner, 0.01, 0.01) == [(1, 0.02), (2, 0.03), (3, 0.05)]
+    assert dd.split_lots(0.03, runner, 0.01, 0.01) == [(2, 0.01), (3, 0.02)]          # 20% of 0.03 is too small for TP1
+    assert dd.split_lots(0.01, runner, 0.01, 0.01) == [(3, 0.01)]
+    assert dd.split_lots(0.09, dd.SPLITS["thirds"], 0.01, 0.01) == [(1, 0.03), (2, 0.03), (3, 0.03)]
+    assert dd.split_lots(0.05, dd.SPLITS["tp2"], 0.01, 0.01) == [(2, 0.05)]
+
+
+def test_wrong_broker_value_gives_the_smaller_lot():
+    mt5 = NS(ORDER_TYPE_BUY=0, ORDER_TYPE_SELL=1, order_calc_profit=lambda k, s, lots, a, b: (b - a) * 0.1)
+    info = NS(name="USA100", currency_profit="USD", trade_contract_size=1.0)
+    loss, warning = dd.loss_per_lot(mt5, info, "USD", "BUY", 26000, 25900)
+    assert loss == 100 and "smaller lot" in warning
+    mt5.order_calc_profit = lambda k, s, lots, a, b: b - a
+    assert dd.loss_per_lot(mt5, info, "USD", "BUY", 26000, 25900) == (100, None)

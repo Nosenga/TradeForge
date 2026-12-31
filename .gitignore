@@ -49,6 +49,9 @@ news_cache.json
 # Forge Hub pause state
 hub_state.json
 
+# Strategy lab: price files stay on this PC
+Lab/data/
+
 # ALPHA system: price files and logs stay on this PC
 Alpha/data/*
 Alpha/logs/*

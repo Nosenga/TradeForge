@@ -28,6 +28,9 @@ app = FastAPI(title="TradeForge Trading Engine", version="1.0.0")
 import hub_api  # Forge Hub (Telegram) routes, localhost + FORGE_HUB_KEY only
 app.include_router(hub_api.router)
 
+import day_desk  # Day Desk: daily goal, lot size, journal, strategy lab (reads MT5, never trades)
+app.include_router(day_desk.router)
+
 # CORS - Allow frontend to talk to backend
 app.add_middleware(
     CORSMiddleware,
@@ -42,6 +45,7 @@ create_users_table()
 create_trading_tables()
 create_bots_table()
 create_paper_accounts_table()
+day_desk.create_desk_tables()
 
 # Start scheduler on app startup
 @app.on_event("startup")
@@ -58,6 +62,9 @@ async def startup_event():
     app.state.paper_monitor_running = True
     asyncio.create_task(paper_monitor.run_forever(lambda: not app.state.paper_monitor_running))
     print(f"📈 Paper position monitor every {paper_monitor.INTERVAL:.0f}s.")
+
+    # Day Desk: journal sync and Telegram alerts for the daily goal and loss limit
+    asyncio.create_task(day_desk.run_forever(lambda: not app.state.paper_monitor_running))
 
     # The old WebSocket MT bridge (mt_bridge.py) is no longer started: live
     # orders now go through mt5_executor (official MetaTrader5 package).

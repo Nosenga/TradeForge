@@ -133,6 +133,18 @@ export const mt5 = {
   symbols: (search: string = '') => api.get(`/api/v1/mt5/symbols?search=${encodeURIComponent(search)}`),
 };
 
+// Day Desk: today's plan, lot size, journal and strategy lab (MT5 owner only)
+export const desk = {
+  today: () => api.get('/api/v1/desk/today'),
+  saveSettings: (data: object) => api.put('/api/v1/desk/settings', data),
+  lot: (data: { symbol: string; side: string; stop: number; split: string; entry?: number }) => api.post('/api/v1/desk/lot', data),
+  journal: (days: number = 90) => api.get(`/api/v1/desk/journal?days=${days}`),
+  tag: (data: { ids: number[]; setup?: string | null; flow?: string | null; followed_plan?: boolean | null; note?: string | null }) =>
+    api.patch('/api/v1/desk/journal', data),
+  lab: () => api.get('/api/v1/desk/lab'),
+  runLab: () => api.post('/api/v1/desk/lab/run'),
+};
+
 export const news = {
   get: (category: string = 'forex', limit: number = 5) => 
     api.get(`/api/v1/news?category=${category}&limit=${limit}`),

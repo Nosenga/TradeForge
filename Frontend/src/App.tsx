@@ -11,6 +11,7 @@ import Chart from './pages/Chart';
 import Backtest from './pages/Backtest';
 import Trading from './pages/Trading';
 import Learn from './pages/Learn';
+import Desk from './pages/Desk';
 
 function App() {
   return (
@@ -51,6 +52,7 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route element={<Layout />}>
             <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/desk" element={<ProtectedRoute><Desk /></ProtectedRoute>} />
             <Route path="/strategies" element={<ProtectedRoute><Strategies /></ProtectedRoute>} />
             <Route path="/chart" element={<ProtectedRoute><Chart /></ProtectedRoute>} />
             <Route path="/backtest" element={<ProtectedRoute><Backtest /></ProtectedRoute>} />

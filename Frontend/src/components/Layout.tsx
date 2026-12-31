@@ -7,6 +7,7 @@ import {
   FlaskConical, 
   Bot, 
   BookOpen, 
+  Crosshair, 
   TrendingUp, 
   LogOut, 
   Menu, 
@@ -29,6 +30,7 @@ const Layout: React.FC = () => {
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/desk', label: 'Day Desk', icon: Crosshair },
     { path: '/strategies', label: 'Strategies', icon: TrendingUp },
     { path: '/chart', label: 'Charts', icon: LineChart },
     { path: '/backtest', label: 'Backtest', icon: FlaskConical },
