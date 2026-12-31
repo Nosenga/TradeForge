@@ -104,7 +104,18 @@ def _value(kind, lo, hi, v, where):
     return int(round(v)) if kind == N else round(float(v), 3)
 
 
+def _spelled_out(x):
+    """AI readers sometimes write {"type": "failed_breakout{n:60}"}. The settings inside the name are moved out."""
+    m = re.fullmatch(r"(\w+)\s*[{(]([^{}()]*)[)}]", x["type"].strip())
+    if not m:
+        return x
+    pairs = re.findall(r"[\"']?(\w+)[\"']?\s*[:=]\s*[\"']?([\w:.-]+)", m[2])
+    return {**{k: float(v) if re.fullmatch(r"-?\d+(\.\d+)?", v) else v for k, v in pairs}, **x, "type": m[1]}
+
+
 def _block(x, menu, where, extra=None):
+    if isinstance(x, dict) and isinstance(x.get("type"), str):
+        x = _spelled_out(x)
     if not isinstance(x, dict) or not isinstance(x.get("type"), str) or x["type"] not in menu:
         raise BadRules(f"{where}: unknown type {str(x.get('type') if isinstance(x, dict) else x)[:40]!r}")
     wants = {**menu[x["type"]][1], **(extra or {})}
@@ -116,6 +127,8 @@ def _block(x, menu, where, extra=None):
 
 def _trigger(x, where, extra=None):
     more = dict(extra or {})
+    if isinstance(x, dict) and isinstance(x.get("type"), str):
+        x = _spelled_out(x)
     if isinstance(x, dict) and isinstance(x.get("type"), str) and x["type"] in TF_TRIGGERS:
         more["tf"] = (TF, None, None, 15)
     out = _block(x, TRIGGERS, where, more)

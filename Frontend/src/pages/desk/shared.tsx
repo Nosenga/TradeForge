@@ -9,10 +9,11 @@ export interface Day {
   goal_note: string | null; goal_check: { level: 'ok' | 'low' | 'high'; text: string } | null;
 }
 export interface Settings { goal: number; goal_currency: string; risk_percent: number; loss_percent: number; max_trades: number; range_alerts: boolean }
-export interface Setup { side: 'BUY' | 'SELL'; entry: number; sl: number; mid: number; target: number; at: number; done: boolean }
+export interface FlowNote { verdict: 'agrees' | 'against' | 'unclear'; why: string; real: boolean }
+export interface Setup { side: 'BUY' | 'SELL'; flow?: FlowNote | null; entry: number; sl: number; mid: number; target: number; at: number; done: boolean }
 export interface Range {
   hours: number; state: 'WAIT' | 'NO_TRADE' | 'SWEEPING' | 'FORMING'; side: 'BUY' | 'SELL' | null; high: number; low: number;
-  price: number; closes_in: number; setup: Setup | null;
+  price: number; closes_in: number; setup: Setup | null; flow?: FlowNote | null;
 }
 export interface Today {
   sessions: { name: string; open: boolean; opens: string; closes: string }[];

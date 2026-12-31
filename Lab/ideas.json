@@ -231,5 +231,392 @@
   "source": "Combined by the lab from: 20-candle breakout, closed the same day",
   "found": "2026-12-31T15:50+00:00",
   "missing": []
+ },
+ {
+  "id": "web_ae242b8c21",
+  "kind": "web",
+  "name": "London breakout",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "window_break",
+    "start": "03:00",
+    "end": "05:00"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "16:45",
+   "per_day": 1
+  },
+  "url": "https://www.tesseratrades.com/learn/london-breakout-strategy",
+  "quote": "Entry | A candle close above the range high (long) or below the range low (short)",
+  "missing": [
+   "stop definition (middle of range or opposite side)",
+   "target based on range height or fixed R",
+   "range size filter",
+   "news filter",
+   "day of week filter"
+  ],
+  "source": "tesseratrades.com: London Breakout Strategy: Rules and Testing | Tessera Trades",
+  "found": "2026-12-31T16:03+00:00"
+ },
+ {
+  "id": "web_ffbb3a7eb0",
+  "kind": "web",
+  "name": "Daily SR Breakout",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "yesterday_break"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "17:00",
+   "per_day": 1
+  },
+  "url": "https://mql5.com/en/market/product/167001",
+  "quote": "S1 \u2014 Daily S/R Breakout: Trades breakouts of the previous day's key levels with momentum confirmation and anti-drift protection.",
+  "missing": [
+   "momentum confirmation",
+   "anti-drift protection",
+   "stop rule",
+   "target rule",
+   "trailing"
+  ],
+  "source": "mql5.com: AurumEdgePro | Buy Trading Robot (Expert Advisor) for MetaTrader 5",
+  "found": "2026-12-31T16:06+00:00"
+ },
+ {
+  "id": "web_097e148696",
+  "kind": "web",
+  "name": "Opening Range Breakout",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "window_break",
+    "start": "09:30",
+    "end": "09:45"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "swing",
+    "n": 2
+   },
+   "target": {
+    "type": "r",
+    "x": 2.0
+   },
+   "breakeven": null,
+   "exit": "16:00",
+   "per_day": 1
+  },
+  "url": "https://www.trade-ideas.com/learning-center/backtesting-strategy-development/backtesting-examples-for-traders",
+  "quote": "long on break of range high",
+  "missing": [
+   "volume filter above one million",
+   "gap size 2\u20118%",
+   "regime split by ADX",
+   "exact stop placement below range low not expressed by swing block"
+  ],
+  "source": "trade-ideas.com: Backtesting Examples for Traders | Trade Ideas Learning Center",
+  "found": "2026-12-31T16:07+00:00"
+ },
+ {
+  "id": "web_76f7416a7d",
+  "kind": "web",
+  "name": "Bollinger Mean Reversion",
+  "rules": {
+   "filters": [
+    {
+     "type": "hours",
+     "start": "10:00",
+     "end": "15:00"
+    }
+   ],
+   "confirm": {
+    "type": "rsi_extreme",
+    "n": 14,
+    "low": 30.0,
+    "within": 1,
+    "tf": 15
+   },
+   "entry": {
+    "type": "band_fade",
+    "n": 20,
+    "k": 2.0,
+    "tf": 15
+   },
+   "direction": "long",
+   "stop": {
+    "type": "atr",
+    "x": 1.0
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "16:00",
+   "per_day": 1
+  },
+  "url": "https://www.trade-ideas.com/learning-center/backtesting-strategy-development/backtesting-examples-for-traders",
+  "quote": "price closes below lower Bollinger band, RSI below thirty, long on next bar if price reclaims band",
+  "missing": [
+   "target middle band not expressible",
+   "exact ATR multiplier not given (assumed 1)"
+  ],
+  "source": "trade-ideas.com: Backtesting Examples for Traders | Trade Ideas Learning Center",
+  "found": "2026-12-31T16:07+00:00"
+ },
+ {
+  "id": "web_bf93782aca",
+  "kind": "web",
+  "name": "London breakout long",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "window_break",
+    "start": "03:00",
+    "end": "04:45"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "atr",
+    "x": 2.0
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "11:00",
+   "per_day": 1
+  },
+  "url": "https://fxbacktest.app/london-breakout-strategy",
+  "quote": "The trade goes long when price breaks the high and short when it breaks the low.",
+  "missing": [
+   "stop placement on far side of box",
+   "box height risk calculation",
+   "spread cost handling"
+  ],
+  "source": "fxbacktest.app: London Breakout Strategy: Backtest Results With Costs (8 Markets)",
+  "found": "2026-12-31T16:08+00:00"
+ },
+ {
+  "id": "web_37bb9c60f3",
+  "kind": "web",
+  "name": "London breakout",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "window_break",
+    "start": "19:00",
+    "end": "02:00"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "r",
+    "x": 2.0
+   },
+   "breakeven": null,
+   "exit": "16:00",
+   "per_day": 1
+  },
+  "url": "https://www.backtestingmax.com/backtests/london-breakout",
+  "quote": "From 07:00 to 10:00, the strategy buys when price breaks above the range and sells short when it breaks below.",
+  "missing": [
+   "stop defined as opposite side of the range cannot be expressed with available blocks"
+  ],
+  "source": "backtestingmax.com: London Breakout Backtest on Forex and Gold, 2020\u20132025 | BacktestingMax",
+  "found": "2026-12-31T16:10+00:00"
+ },
+ {
+  "id": "web_45930d3a47",
+  "kind": "web",
+  "name": "pre\u2011NY sweep fade",
+  "rules": {
+   "filters": [],
+   "entry": {
+    "type": "failed_breakout",
+    "n": 5,
+    "tf": 15
+   },
+   "direction": "both",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "17:00",
+   "per_day": 1
+  },
+  "url": "https://anas1412.github.io/orb-mt5/nqfade.html",
+  "quote": "You take that close and trade against the sweep.",
+  "missing": [
+   "stop not specified",
+   "target not specified",
+   "order flow",
+   "volume profile",
+   "structure"
+  ],
+  "source": "anas1412.github.io: Fading the pre-New-York range \u2014 US100, New York session",
+  "found": "2026-12-31T16:13+00:00"
+ },
+ {
+  "id": "mix_58097363e5",
+  "kind": "mix",
+  "name": "Daily SR Breakout + with yesterday + after a breakout",
+  "rules": {
+   "filters": [
+    {
+     "type": "yesterday_direction"
+    }
+   ],
+   "confirm": {
+    "type": "breakout",
+    "n": 20,
+    "within": 8,
+    "tf": 15
+   },
+   "entry": {
+    "type": "yesterday_break"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "r",
+    "x": 3.0
+   },
+   "breakeven": null,
+   "exit": "17:00",
+   "per_day": 1
+  },
+  "url": "https://mql5.com/en/market/product/167001",
+  "source": "Combined by the lab from: Daily SR Breakout",
+  "found": "2026-12-31T16:14+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_d5d62ab17c",
+  "kind": "mix",
+  "name": "London breakout + set hours",
+  "rules": {
+   "filters": [
+    {
+     "type": "hours",
+     "start": "08:00",
+     "end": "12:00"
+    }
+   ],
+   "entry": {
+    "type": "window_break",
+    "start": "03:00",
+    "end": "05:00"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "r",
+    "x": 3.0
+   },
+   "breakeven": null,
+   "exit": "16:45",
+   "per_day": 1
+  },
+  "url": "https://www.tesseratrades.com/learn/london-breakout-strategy",
+  "source": "Combined by the lab from: London breakout",
+  "found": "2026-12-31T16:14+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_3554dbf98d",
+  "kind": "mix",
+  "name": "London breakout + set hours",
+  "rules": {
+   "filters": [
+    {
+     "type": "hours",
+     "start": "08:00",
+     "end": "12:00"
+    }
+   ],
+   "entry": {
+    "type": "window_break",
+    "start": "19:00",
+    "end": "02:00"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "16:00",
+   "per_day": 1
+  },
+  "url": "https://www.backtestingmax.com/backtests/london-breakout",
+  "source": "Combined by the lab from: London breakout",
+  "found": "2026-12-31T16:15+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_c7b279fd77",
+  "kind": "mix",
+  "name": "London breakout + with the trend + after a big candle",
+  "rules": {
+   "filters": [
+    {
+     "type": "trend",
+     "n": 200,
+     "tf": 15
+    }
+   ],
+   "confirm": {
+    "type": "big_candle",
+    "x": 2.0,
+    "within": 8,
+    "tf": 15
+   },
+   "entry": {
+    "type": "window_break",
+    "start": "19:00",
+    "end": "02:00"
+   },
+   "direction": "long",
+   "stop": {
+    "type": "candle"
+   },
+   "target": {
+    "type": "none"
+   },
+   "breakeven": null,
+   "exit": "16:00",
+   "per_day": 1
+  },
+  "url": "https://www.backtestingmax.com/backtests/london-breakout",
+  "source": "Combined by the lab from: London breakout",
+  "found": "2026-12-31T16:15+00:00",
+  "missing": []
  }
 ]

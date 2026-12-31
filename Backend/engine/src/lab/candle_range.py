@@ -79,9 +79,10 @@ def live(B, hours, now):
     s0, sl0, hi0, lo0 = sweep(B, p1, *p2)
     if s0 is not None and lo0 < B.c[p2[1] - 1] < hi0:
         ready = {"side": "BUY" if s0 > 0 else "SELL", "entry": float(B.o[c2[0]]), "sl": float(sl0), "mid": float((hi0 + lo0) / 2),
-                 "target": float(hi0 if s0 > 0 else lo0), "at": int(B.t[c2[0]])}
+                 "target": float(hi0 if s0 > 0 else lo0), "at": int(B.t[c2[0]]),
+                 "began": int(B.t[p2[0]]), "level": float(lo0 if s0 > 0 else hi0)}
         t = B.h[c2[0]:c2[1]].max(), B.l[c2[0]:c2[1]].min()
         ready["done"] = bool((t[1] <= sl0 or t[0] >= hi0) if s0 > 0 else (t[0] >= sl0 or t[1] <= lo0))
     return {"hours": hours, "state": state, "side": None if side is None else ("BUY" if side > 0 else "SELL"),
-            "high": float(hi), "low": float(lo), "price": c, "closes_in": max(0, closes - int(now)),
+            "high": float(hi), "low": float(lo), "price": c, "closes_in": max(0, closes - int(now)), "began": int(B.t[c2[0]]),
             "stop": None if sl is None else float(sl), "setup": ready}

@@ -137,6 +137,7 @@ export const mt5 = {
 export const desk = {
   today: () => api.get('/api/v1/desk/today'),
   live: () => api.get('/api/v1/desk/live'),
+  flow: (symbol: string, minutes: number) => api.get(`/api/v1/desk/flow?symbol=${symbol}&minutes=${minutes}`),
   saveSettings: (data: object) => api.put('/api/v1/desk/settings', data),
   lot: (data: { symbol: string; side: string; stop: number; split: string; entry?: number }) => api.post('/api/v1/desk/lot', data),
   journal: (days: number = 90) => api.get(`/api/v1/desk/journal?days=${days}`),

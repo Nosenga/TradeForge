@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Clock, Crosshair, Newspaper, Settings2, Target } from 'lucide-react';
 import { desk } from '../../api/client';
 import { Grow, Loading, Num, Ring, burst, countdown, useNow } from '../../components/life';
+import { FlowCard, FlowLine } from './Flow';
 import { Card, away, nice, num, price, problem, quote, signed, tone, when } from './shared';
 import type { Day, LotPlan, Range, Settings, Setup, Today } from './shared';
 
@@ -196,7 +197,7 @@ const RangeBar: React.FC<{ r: Range; now: number }> = ({ r, now }) => {
   );
 };
 
-const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; prices: Prices; read: number; btc: Today['btc_trend']; onUse: (symbol: string, s: Setup) => void }> = ({ rows, prices, read, btc, onUse }) => {
+const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; prices: Prices; read: number; btc: Today['btc_trend']; onUse: (symbol: string, s: Setup) => void; onFlow: (symbol: string) => void }> = ({ rows, prices, read, btc, onUse, onFlow }) => {
   const now = useNow();
   const say = (r: Range) => ({
     WAIT: 'Inside the range, nothing yet',
@@ -230,7 +231,8 @@ const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; prices: Prices; 
                         </div>
                         <RangeBar r={r} now={p ?? r.price} />
                         <div className="flex justify-between text-[.7rem] font-mono text-text-secondary"><span>Low {quote(row.symbol, r.low)}</span><span>High {quote(row.symbol, r.high)}</span></div>
-                        {r.setup && !r.setup.done && (
+                        {r.side && <FlowLine flow={r.flow} side={r.side} onOpen={() => onFlow(row.symbol)} />}
+                        {r.setup && !r.setup.done && (<>
                           <div className={`mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 ${r.setup.side === 'BUY' ? 'border-trade-green/40 bg-trade-green/5' : 'border-trade-red/40 bg-trade-red/5'}`}>
                             <span className={r.setup.side === 'BUY' ? 'badge-green' : 'badge-red'}>{r.setup.side}</span>
                             {([['Entry', r.setup.entry], ['Stop', r.setup.sl], ['Middle', r.setup.mid], ['Target', r.setup.target]] as const).map(([k, v]) => (
@@ -238,6 +240,7 @@ const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; prices: Prices; 
                             ))}
                             <button className="btn-ghost !min-h-0 !py-1.5 !px-3 text-xs ml-auto" onClick={() => onUse(row.symbol, r.setup!)}>Get lot size</button>
                           </div>
+                          <FlowLine flow={r.setup.flow} side={r.setup.side} onOpen={() => onFlow(row.symbol)} /></>
                         )}
                       </div>
                     );
@@ -248,7 +251,7 @@ const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; prices: Prices; 
           );
         })}
       </div>
-      <p className="text-xs text-text-secondary mt-4 pt-4 border-t border-trade-border">Each bar is the last closed candle. The dashed line is its middle, the dot is the price now. These bare rules had no edge in testing. Your order flow reading has to add it, so tag every trade in the journal.</p>
+      <p className="text-xs text-text-secondary mt-4 pt-4 border-t border-trade-border">Each bar is the last closed candle. The dashed line is its middle, the dot is the price now. These bare rules had no edge in testing, so your own reading has to add it. Tag every trade in the journal.</p>
       {btc && <p className="text-xs text-text-secondary mt-1">Bitcoin background: the last daily close is {btc.above ? 'above' : 'below'} its 50-day average ({price(btc.average)}), so the long trend points {btc.above ? 'up' : 'down'}.</p>}
     </Card>
   );
@@ -334,6 +337,7 @@ const TodayTab: React.FC = () => {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [preset, setPreset] = useState<{ symbol: string; side: 'BUY' | 'SELL'; stop: number; key: number } | null>(null);
+  const [flowOf, setFlowOf] = useState('');
   const load = useCallback(async () => {
     try {
       const today = (await desk.today()).data;
@@ -376,6 +380,11 @@ const TodayTab: React.FC = () => {
     setPreset({ symbol, side: s.side, stop: s.sl, key: Date.now() });
     document.getElementById('lot')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
+  const openFlow = (symbol: string) => {
+    setFlowOf(symbol);
+    document.getElementById('flow')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const flowSymbol = flowOf || d.symbols[0];
   return (
     <div className="space-y-5 tf-in">
       {error && <p className="text-trade-red text-sm">{error}</p>}
@@ -390,7 +399,8 @@ const TodayTab: React.FC = () => {
       </div>
       {editing && <SettingsForm settings={d.settings} onSaved={() => { setEditing(false); load(); }} />}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <div className="lg:col-span-2 min-w-0">{d.ranges ? <RangeCard rows={d.ranges} prices={live?.prices ?? {}} read={data.read} btc={d.btc_trend} onUse={use} /> : <Sessions rows={d.sessions} />}</div>
+        <div className="lg:col-span-2 min-w-0 space-y-5">{d.ranges ? <><RangeCard rows={d.ranges} prices={live?.prices ?? {}} read={data.read} btc={d.btc_trend} onUse={use} onFlow={openFlow} />
+          <FlowCard symbols={d.symbols} symbol={flowSymbol} onSymbol={setFlowOf} ranges={d.ranges.find((r) => r.symbol === flowSymbol)?.ranges ?? []} /></> : <Sessions rows={d.sessions} />}</div>
         <div className="space-y-5 min-w-0">
           <LotCard symbols={d.symbols} preset={preset} />
           {d.ranges && <Sessions rows={d.sessions} />}

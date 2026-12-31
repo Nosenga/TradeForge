@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-31T15:50+00:00",
+ "updated": "2026-12-31T16:15+00:00",
  "full": null,
- "exams": 69,
- "pass_mark": 2.44,
+ "exams": 84,
+ "pass_mark": 2.51,
  "tried": [
   [
    "candle_range",
@@ -141,6 +141,14 @@
    "USDJPY"
   ],
   [
+   "mix_3554dbf98d",
+   "BTCUSD"
+  ],
+  [
+   "mix_58097363e5",
+   "XAUUSD"
+  ],
+  [
    "mix_5e6d26d7da",
    "XAGUSD"
   ],
@@ -157,6 +165,14 @@
    "USDJPY"
   ],
   [
+   "mix_c7b279fd77",
+   "USDJPY"
+  ],
+  [
+   "mix_d5d62ab17c",
+   "XAGUSD"
+  ],
+  [
    "noise_area",
    "BTCUSD"
   ],
@@ -234,6 +250,14 @@
   ],
   [
    "rsi2_dip",
+   "XAUUSD"
+  ],
+  [
+   "web_097e148696",
+   "USA100"
+  ],
+  [
+   "web_097e148696",
    "XAUUSD"
   ],
   [
@@ -254,6 +278,18 @@
   ],
   [
    "web_1accb9a04a",
+   "XAUUSD"
+  ],
+  [
+   "web_37bb9c60f3",
+   "XAUUSD"
+  ],
+  [
+   "web_45930d3a47",
+   "USA100"
+  ],
+  [
+   "web_45930d3a47",
    "XAUUSD"
   ],
   [
@@ -279,6 +315,30 @@
   [
    "web_969b77fbda",
    "USA100"
+  ],
+  [
+   "web_ae242b8c21",
+   "USA100"
+  ],
+  [
+   "web_ae242b8c21",
+   "XAUUSD"
+  ],
+  [
+   "web_bf93782aca",
+   "USA100"
+  ],
+  [
+   "web_bf93782aca",
+   "XAUUSD"
+  ],
+  [
+   "web_ffbb3a7eb0",
+   "XAGUSD"
+  ],
+  [
+   "web_ffbb3a7eb0",
+   "XAUUSD"
   ]
  ],
  "tests": [
@@ -947,6 +1007,107 @@
     ]
    ],
    "tested": "2026-12-31T14:44+00:00"
+  },
+  {
+   "recipe": "web_bf93782aca",
+   "symbol": "XAUUSD",
+   "verdict": "CLOSE",
+   "why": [
+    "exam result could be luck (t 1.2, needs 2.5)",
+    "positive in only 2 of 4 periods",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "04:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 3.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "11:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 240,
+    "avg": 0.02,
+    "t": 0.27,
+    "win": 46.2,
+    "total": 4.8,
+    "dd": 14.8
+   },
+   "exam": {
+    "n": 89,
+    "avg": 0.167,
+    "t": 1.17,
+    "win": 47.2,
+    "total": 14.8,
+    "dd": 5.5
+   },
+   "windows": [
+    {
+     "n": 94,
+     "avg": -0.108,
+     "t": -0.99,
+     "win": 42.6,
+     "total": -10.2,
+     "dd": 14.1
+    },
+    {
+     "n": 81,
+     "avg": 0.217,
+     "t": 1.55,
+     "win": 51.9,
+     "total": 17.5,
+     "dd": 7.7
+    },
+    {
+     "n": 83,
+     "avg": -0.057,
+     "t": -0.5,
+     "win": 43.4,
+     "total": -4.8,
+     "dd": 8.0
+    },
+    {
+     "n": 71,
+     "avg": 0.239,
+     "t": 1.44,
+     "win": 49.3,
+     "total": 17.0,
+     "dd": 5.5
+    }
+   ],
+   "stress": {
+    "n": 89,
+    "avg": 0.158,
+    "t": 1.12,
+    "win": 46.1,
+    "total": 14.1,
+    "dd": 5.6
+   },
+   "neighbours": -0.05,
+   "published": {
+    "n": 329,
+    "avg": 0.011,
+    "t": 0.13,
+    "win": 37.1,
+    "total": 3.7,
+    "dd": 34.1
+   },
+   "older": null,
+   "days_per_trade": 1.7,
+   "examined": true,
+   "bar": 2.48,
+   "tested": "2026-12-31T16:14+00:00"
   },
   {
    "recipe": "mix_bf1e736f01",
@@ -3552,6 +3713,119 @@
    "tested": "2026-12-31T14:44+00:00"
   },
   {
+   "recipe": "mix_c7b279fd77",
+   "symbol": "USDJPY",
+   "verdict": "FAIL",
+   "why": [
+    "only 31 exam trades",
+    "exam result could be luck (t 0.1, needs 2.5)",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "trend",
+      "n": 200,
+      "tf": 15
+     }
+    ],
+    "confirm": {
+     "type": "big_candle",
+     "x": 2.0,
+     "within": 8,
+     "tf": 15
+    },
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 71,
+    "avg": 0.498,
+    "t": 2.25,
+    "win": 46.5,
+    "total": 35.3,
+    "dd": 6.5
+   },
+   "exam": {
+    "n": 31,
+    "avg": 0.037,
+    "t": 0.13,
+    "win": 35.5,
+    "total": 1.2,
+    "dd": 10.2
+   },
+   "windows": [
+    {
+     "n": 19,
+     "avg": 1.149,
+     "t": 3.03,
+     "win": 78.9,
+     "total": 21.8,
+     "dd": 3.0
+    },
+    {
+     "n": 31,
+     "avg": 0.347,
+     "t": 0.89,
+     "win": 35.5,
+     "total": 10.8,
+     "dd": 6.0
+    },
+    {
+     "n": 28,
+     "avg": 0.282,
+     "t": 1.03,
+     "win": 42.9,
+     "total": 7.9,
+     "dd": 6.5
+    },
+    {
+     "n": 24,
+     "avg": -0.167,
+     "t": -0.53,
+     "win": 25.0,
+     "total": -4.0,
+     "dd": 10.2
+    }
+   ],
+   "stress": {
+    "n": 31,
+    "avg": -0.046,
+    "t": -0.18,
+    "win": 35.5,
+    "total": -1.4,
+    "dd": 10.7
+   },
+   "neighbours": 0.222,
+   "published": {
+    "n": 101,
+    "avg": 0.323,
+    "t": 1.61,
+    "win": 39.6,
+    "total": 32.6,
+    "dd": 8.3
+   },
+   "older": null,
+   "days_per_trade": 5.3,
+   "examined": true,
+   "bar": 2.51,
+   "tested": "2026-12-31T16:15+00:00"
+  },
+  {
    "recipe": "late_momentum",
    "symbol": "XAUUSD",
    "verdict": "FAIL",
@@ -5649,6 +5923,1660 @@
    "tested": "2026-12-31T15:49+00:00"
   },
   {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_ae242b8c21",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "r",
+     "x": 3.0
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 161,
+    "avg": -0.257,
+    "t": -2.5,
+    "win": 27.3,
+    "total": -41.4,
+    "dd": 43.4
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 261,
+    "avg": -0.27,
+    "t": -2.62,
+    "win": 23.8,
+    "total": -70.5,
+    "dd": 72.2
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_ae242b8c21",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 265,
+    "avg": -0.16,
+    "t": -1.68,
+    "win": 27.2,
+    "total": -42.4,
+    "dd": 51.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 335,
+    "avg": -0.313,
+    "t": -3.16,
+    "win": 18.5,
+    "total": -104.8,
+    "dd": 113.7
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_ae242b8c21",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 248,
+    "avg": -0.114,
+    "t": -1.27,
+    "win": 32.3,
+    "total": -28.3,
+    "dd": 44.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 365,
+    "avg": -0.257,
+    "t": -2.62,
+    "win": 20.5,
+    "total": -93.7,
+    "dd": 100.6
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_ffbb3a7eb0",
+   "symbol": "USA100",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 184,
+    "avg": -0.063,
+    "t": -0.35,
+    "win": 22.3,
+    "total": -11.6,
+    "dd": 62.9
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 261,
+    "avg": -0.149,
+    "t": -1.05,
+    "win": 21.5,
+    "total": -38.8,
+    "dd": 73.6
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_ffbb3a7eb0",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_ffbb3a7eb0",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_097e148696",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [
+     {
+      "type": "trend",
+      "n": 200,
+      "tf": 15
+     }
+    ],
+    "entry": {
+     "type": "window_break",
+     "start": "09:30",
+     "end": "09:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "swing",
+     "n": 2
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 162,
+    "avg": -0.108,
+    "t": -1.47,
+    "win": 40.1,
+    "total": -17.4,
+    "dd": 20.1
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 327,
+    "avg": -0.207,
+    "t": -4.17,
+    "win": 34.6,
+    "total": -67.7,
+    "dd": 68.1
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_097e148696",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "09:30",
+     "end": "09:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "swing",
+     "n": 2
+    },
+    "target": {
+     "type": "r",
+     "x": 1.5
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 247,
+    "avg": -0.116,
+    "t": -1.8,
+    "win": 39.3,
+    "total": -28.6,
+    "dd": 31.7
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 352,
+    "avg": -0.171,
+    "t": -3.14,
+    "win": 34.9,
+    "total": -60.3,
+    "dd": 62.3
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_097e148696",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "09:30",
+     "end": "09:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 265,
+    "avg": -0.044,
+    "t": -0.79,
+    "win": 48.3,
+    "total": -11.5,
+    "dd": 15.7
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 397,
+    "avg": -0.146,
+    "t": -3.07,
+    "win": 42.3,
+    "total": -58.0,
+    "dd": 62.3
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_76f7416a7d",
+   "symbol": "XAUUSD",
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "10:00",
+      "end": "15:00"
+     }
+    ],
+    "confirm": {
+     "type": "rsi_extreme",
+     "n": 14,
+     "low": 30.0,
+     "within": 1,
+     "tf": 15
+    },
+    "entry": {
+     "type": "band_fade",
+     "n": 20,
+     "k": 2.0,
+     "tf": 15
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 1.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_76f7416a7d",
+   "symbol": "USA100",
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "10:00",
+      "end": "15:00"
+     }
+    ],
+    "confirm": {
+     "type": "rsi_extreme",
+     "n": 14,
+     "low": 30.0,
+     "within": 1,
+     "tf": 15
+    },
+    "entry": {
+     "type": "band_fade",
+     "n": 20,
+     "k": 2.0,
+     "tf": 15
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 1.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_76f7416a7d",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "10:00",
+      "end": "15:00"
+     }
+    ],
+    "confirm": {
+     "type": "rsi_extreme",
+     "n": 14,
+     "low": 30.0,
+     "within": 1,
+     "tf": 15
+    },
+    "entry": {
+     "type": "band_fade",
+     "n": 20,
+     "k": 2.0,
+     "tf": 15
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 1.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_76f7416a7d",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "10:00",
+      "end": "15:00"
+     }
+    ],
+    "confirm": {
+     "type": "rsi_extreme",
+     "n": 14,
+     "low": 30.0,
+     "within": 1,
+     "tf": 15
+    },
+    "entry": {
+     "type": "band_fade",
+     "n": 20,
+     "k": 2.0,
+     "tf": 15
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 1.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 1,
+    "avg": -1.012,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 1,
+    "avg": -1.012,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_76f7416a7d",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "10:00",
+      "end": "15:00"
+     }
+    ],
+    "confirm": {
+     "type": "rsi_extreme",
+     "n": 14,
+     "low": 30.0,
+     "within": 1,
+     "tf": 15
+    },
+    "entry": {
+     "type": "band_fade",
+     "n": 20,
+     "k": 2.0,
+     "tf": 15
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 1.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 1,
+    "avg": -0.068,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -0.1,
+    "dd": 0.1
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 1,
+    "avg": -0.068,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -0.1,
+    "dd": 0.1
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_bf93782aca",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "04:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 3.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "11:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 237,
+    "avg": -0.246,
+    "t": -3.83,
+    "win": 32.5,
+    "total": -58.2,
+    "dd": 67.4
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 321,
+    "avg": -0.318,
+    "t": -4.81,
+    "win": 28.0,
+    "total": -101.9,
+    "dd": 103.6
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_bf93782aca",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "04:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 3.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "11:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 220,
+    "avg": -0.224,
+    "t": -3.37,
+    "win": 32.7,
+    "total": -49.3,
+    "dd": 51.4
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 307,
+    "avg": -0.211,
+    "t": -2.84,
+    "win": 30.6,
+    "total": -64.7,
+    "dd": 68.1
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_bf93782aca",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "04:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 3.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "11:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 209,
+    "avg": -0.006,
+    "t": -0.09,
+    "win": 46.9,
+    "total": -1.3,
+    "dd": 17.1
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 310,
+    "avg": -0.128,
+    "t": -1.89,
+    "win": 37.7,
+    "total": -39.8,
+    "dd": 57.9
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_37bb9c60f3",
+   "symbol": "USA100",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 292,
+    "avg": -0.088,
+    "t": -1.12,
+    "win": 33.6,
+    "total": -25.6,
+    "dd": 36.1
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 396,
+    "avg": -0.206,
+    "t": -3.12,
+    "win": 29.5,
+    "total": -81.4,
+    "dd": 89.5
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_37bb9c60f3",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 223,
+    "avg": -0.26,
+    "t": -3.36,
+    "win": 31.4,
+    "total": -58.0,
+    "dd": 65.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 209,
+    "avg": -0.383,
+    "t": -5.11,
+    "win": 25.4,
+    "total": -79.9,
+    "dd": 80.4
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_37bb9c60f3",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 207,
+    "avg": -0.108,
+    "t": -0.83,
+    "win": 23.7,
+    "total": -22.3,
+    "dd": 39.4
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 288,
+    "avg": -0.209,
+    "t": -2.84,
+    "win": 28.5,
+    "total": -60.2,
+    "dd": 65.7
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_37bb9c60f3",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 215,
+    "avg": -0.028,
+    "t": -0.34,
+    "win": 41.4,
+    "total": -6.0,
+    "dd": 24.8
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 315,
+    "avg": -0.191,
+    "t": -2.77,
+    "win": 31.7,
+    "total": -60.2,
+    "dd": 75.6
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "loses before the exam"
+   ],
+   "recipe": "web_45930d3a47",
+   "symbol": "XAGUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "failed_breakout",
+     "n": 5,
+     "tf": 15
+    },
+    "direction": "both",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 127,
+    "avg": -0.186,
+    "t": -1.62,
+    "win": 29.9,
+    "total": -23.7,
+    "dd": 31.4
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 237,
+    "avg": -0.306,
+    "t": -2.45,
+    "win": 19.0,
+    "total": -72.5,
+    "dd": 77.2
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_45930d3a47",
+   "symbol": "BTCUSD",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "failed_breakout",
+     "n": 5,
+     "tf": 15
+    },
+    "direction": "both",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 1,
+    "avg": -1.034,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 1,
+    "avg": -1.034,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "verdict": "FAIL",
+   "why": [
+    "too few trades to judge"
+   ],
+   "recipe": "web_45930d3a47",
+   "symbol": "USDJPY",
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "failed_breakout",
+     "n": 5,
+     "tf": 15
+    },
+    "direction": "both",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 1,
+    "avg": -1.017,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "exam": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "windows": [],
+   "stress": {
+    "n": 0,
+    "avg": 0.0,
+    "t": 0.0,
+    "win": 0.0,
+    "total": 0.0,
+    "dd": 0.0
+   },
+   "neighbours": 0.0,
+   "published": {
+    "n": 1,
+    "avg": -1.017,
+    "t": 0.0,
+    "win": 0.0,
+    "total": -1.0,
+    "dd": 1.0
+   },
+   "older": null,
+   "days_per_trade": null,
+   "examined": false,
+   "bar": null,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
    "recipe": "quiet_day",
    "symbol": "USA100",
    "verdict": "FAIL",
@@ -7077,6 +9005,113 @@
    "tested": "2026-12-31T15:10+00:00"
   },
   {
+   "recipe": "mix_3554dbf98d",
+   "symbol": "BTCUSD",
+   "verdict": "FAIL",
+   "why": [
+    "only 22 exam trades",
+    "exam result could be luck (t -0.5, needs 2.5)",
+    "loses in the exam",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "08:00",
+      "end": "12:00"
+     }
+    ],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 62,
+    "avg": 0.29,
+    "t": 1.08,
+    "win": 30.6,
+    "total": 18.0,
+    "dd": 6.5
+   },
+   "exam": {
+    "n": 22,
+    "avg": -0.156,
+    "t": -0.45,
+    "win": 27.3,
+    "total": -3.4,
+    "dd": 6.2
+   },
+   "windows": [
+    {
+     "n": 23,
+     "avg": 0.093,
+     "t": 0.24,
+     "win": 26.1,
+     "total": 2.1,
+     "dd": 6.5
+    },
+    {
+     "n": 16,
+     "avg": 0.643,
+     "t": 1.02,
+     "win": 37.5,
+     "total": 10.3,
+     "dd": 3.1
+    },
+    {
+     "n": 27,
+     "avg": 0.092,
+     "t": 0.24,
+     "win": 29.6,
+     "total": 2.5,
+     "dd": 5.1
+    },
+    {
+     "n": 18,
+     "avg": -0.019,
+     "t": -0.04,
+     "win": 27.8,
+     "total": -0.3,
+     "dd": 6.2
+    }
+   ],
+   "stress": {
+    "n": 19,
+    "avg": -0.068,
+    "t": -0.18,
+    "win": 26.3,
+    "total": -1.3,
+    "dd": 5.6
+   },
+   "neighbours": 0.071,
+   "published": {
+    "n": 84,
+    "avg": 0.174,
+    "t": 0.79,
+    "win": 29.8,
+    "total": 14.6,
+    "dd": 6.5
+   },
+   "older": null,
+   "days_per_trade": 6.5,
+   "examined": true,
+   "bar": 2.51,
+   "tested": "2026-12-31T16:15+00:00"
+  },
+  {
    "recipe": "candle_range",
    "symbol": "USDJPY",
    "verdict": "FAIL",
@@ -8071,6 +10106,109 @@
    "tested": "2026-12-31T14:44+00:00"
   },
   {
+   "recipe": "web_ae242b8c21",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -0.6, needs 2.5)",
+    "loses in the exam",
+    "positive in only 1 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 280,
+    "avg": 0.025,
+    "t": 0.25,
+    "win": 32.5,
+    "total": 7.0,
+    "dd": 20.8
+   },
+   "exam": {
+    "n": 108,
+    "avg": -0.096,
+    "t": -0.61,
+    "win": 33.3,
+    "total": -10.4,
+    "dd": 15.7
+   },
+   "windows": [
+    {
+     "n": 102,
+     "avg": -0.085,
+     "t": -0.54,
+     "win": 30.4,
+     "total": -8.7,
+     "dd": 20.8
+    },
+    {
+     "n": 97,
+     "avg": 0.243,
+     "t": 1.25,
+     "win": 37.1,
+     "total": 23.5,
+     "dd": 15.6
+    },
+    {
+     "n": 99,
+     "avg": -0.17,
+     "t": -1.15,
+     "win": 29.3,
+     "total": -16.8,
+     "dd": 19.0
+    },
+    {
+     "n": 90,
+     "avg": -0.016,
+     "t": -0.09,
+     "win": 34.4,
+     "total": -1.4,
+     "dd": 14.2
+    }
+   ],
+   "stress": {
+    "n": 108,
+    "avg": -0.105,
+    "t": -0.68,
+    "win": 33.3,
+    "total": -11.4,
+    "dd": 15.7
+   },
+   "neighbours": -0.059,
+   "published": {
+    "n": 387,
+    "avg": 0.032,
+    "t": 0.23,
+    "win": 23.8,
+    "total": 12.5,
+    "dd": 39.3
+   },
+   "older": null,
+   "days_per_trade": 1.4,
+   "examined": true,
+   "bar": 2.45,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
    "recipe": "london_break",
    "symbol": "USA100",
    "verdict": "FAIL",
@@ -8732,6 +10870,217 @@
     ]
    ],
    "tested": "2026-12-31T14:44+00:00"
+  },
+  {
+   "recipe": "web_bf93782aca",
+   "symbol": "USA100",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -0.9, needs 2.5)",
+    "loses in the exam",
+    "positive in only 1 of 4 periods",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "04:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 3.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "11:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 254,
+    "avg": 0.028,
+    "t": 0.32,
+    "win": 40.6,
+    "total": 7.2,
+    "dd": 24.2
+   },
+   "exam": {
+    "n": 103,
+    "avg": -0.11,
+    "t": -0.91,
+    "win": 36.9,
+    "total": -11.3,
+    "dd": 23.1
+   },
+   "windows": [
+    {
+     "n": 85,
+     "avg": 0.228,
+     "t": 1.23,
+     "win": 42.4,
+     "total": 19.4,
+     "dd": 8.5
+    },
+    {
+     "n": 96,
+     "avg": -0.14,
+     "t": -1.17,
+     "win": 39.6,
+     "total": -13.4,
+     "dd": 17.8
+    },
+    {
+     "n": 91,
+     "avg": -0.018,
+     "t": -0.13,
+     "win": 39.6,
+     "total": -1.6,
+     "dd": 8.1
+    },
+    {
+     "n": 85,
+     "avg": -0.099,
+     "t": -0.73,
+     "win": 36.5,
+     "total": -8.4,
+     "dd": 18.8
+    }
+   ],
+   "stress": {
+    "n": 103,
+    "avg": -0.118,
+    "t": -0.99,
+    "win": 36.9,
+    "total": -12.2,
+    "dd": 23.4
+   },
+   "neighbours": 0.008,
+   "published": {
+    "n": 357,
+    "avg": -0.049,
+    "t": -0.54,
+    "win": 30.3,
+    "total": -17.5,
+    "dd": 51.9
+   },
+   "older": null,
+   "days_per_trade": 1.5,
+   "examined": true,
+   "bar": 2.48,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "recipe": "mix_58097363e5",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "only 38 exam trades",
+    "exam result could be luck (t -1.0, needs 2.5)",
+    "loses in the exam",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "yesterday_direction"
+     }
+    ],
+    "confirm": {
+     "type": "breakout",
+     "n": 20,
+     "within": 8,
+     "tf": 15
+    },
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 138,
+    "avg": 0.716,
+    "t": 2.39,
+    "win": 31.9,
+    "total": 98.9,
+    "dd": 9.6
+   },
+   "exam": {
+    "n": 38,
+    "avg": -0.249,
+    "t": -1.03,
+    "win": 26.3,
+    "total": -9.5,
+    "dd": 13.7
+   },
+   "windows": [
+    {
+     "n": 45,
+     "avg": 1.069,
+     "t": 1.61,
+     "win": 31.1,
+     "total": 48.1,
+     "dd": 7.5
+    },
+    {
+     "n": 54,
+     "avg": 0.386,
+     "t": 1.04,
+     "win": 31.5,
+     "total": 20.8,
+     "dd": 6.2
+    },
+    {
+     "n": 44,
+     "avg": 0.593,
+     "t": 1.23,
+     "win": 31.8,
+     "total": 26.1,
+     "dd": 7.7
+    },
+    {
+     "n": 33,
+     "avg": -0.17,
+     "t": -0.62,
+     "win": 27.3,
+     "total": -5.6,
+     "dd": 13.7
+    }
+   ],
+   "stress": {
+    "n": 38,
+    "avg": -0.256,
+    "t": -1.07,
+    "win": 26.3,
+    "total": -9.7,
+    "dd": 13.8
+   },
+   "neighbours": 0.36,
+   "published": {
+    "n": 176,
+    "avg": 0.317,
+    "t": 2.33,
+    "win": 37.5,
+    "total": 55.7,
+    "dd": 11.1
+   },
+   "older": null,
+   "days_per_trade": 3.2,
+   "examined": true,
+   "bar": 2.5,
+   "tested": "2026-12-31T16:14+00:00"
   },
   {
    "recipe": "mix_b190af29d8",
@@ -9703,6 +12052,219 @@
    "tested": "2026-12-31T14:44+00:00"
   },
   {
+   "recipe": "web_ffbb3a7eb0",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.2, needs 2.5)",
+    "loses in the exam",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "trend",
+      "n": 200,
+      "tf": 15
+     }
+    ],
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 186,
+    "avg": 0.615,
+    "t": 2.31,
+    "win": 29.6,
+    "total": 114.4,
+    "dd": 15.5
+   },
+   "exam": {
+    "n": 62,
+    "avg": -0.231,
+    "t": -1.24,
+    "win": 25.8,
+    "total": -14.3,
+    "dd": 18.9
+   },
+   "windows": [
+    {
+     "n": 56,
+     "avg": 1.133,
+     "t": 1.97,
+     "win": 32.1,
+     "total": 63.4,
+     "dd": 7.6
+    },
+    {
+     "n": 75,
+     "avg": 0.458,
+     "t": 1.12,
+     "win": 30.7,
+     "total": 34.3,
+     "dd": 10.0
+    },
+    {
+     "n": 63,
+     "avg": 0.25,
+     "t": 0.71,
+     "win": 27.0,
+     "total": 15.8,
+     "dd": 9.6
+    },
+    {
+     "n": 54,
+     "avg": -0.248,
+     "t": -1.23,
+     "win": 24.1,
+     "total": -13.4,
+     "dd": 18.9
+    }
+   ],
+   "stress": {
+    "n": 62,
+    "avg": -0.239,
+    "t": -1.29,
+    "win": 25.8,
+    "total": -14.8,
+    "dd": 19.0
+   },
+   "neighbours": 0.369,
+   "published": {
+    "n": 249,
+    "avg": 0.398,
+    "t": 1.94,
+    "win": 28.5,
+    "total": 99.1,
+    "dd": 20.3
+   },
+   "older": null,
+   "days_per_trade": 2.3,
+   "examined": true,
+   "bar": 2.46,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "recipe": "web_37bb9c60f3",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.2, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "trend",
+      "n": 200,
+      "tf": 15
+     }
+    ],
+    "entry": {
+     "type": "window_break",
+     "start": "19:00",
+     "end": "02:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 200,
+    "avg": 0.035,
+    "t": 0.36,
+    "win": 39.0,
+    "total": 7.0,
+    "dd": 27.0
+   },
+   "exam": {
+    "n": 59,
+    "avg": -0.205,
+    "t": -1.25,
+    "win": 30.5,
+    "total": -12.1,
+    "dd": 18.7
+   },
+   "windows": [
+    {
+     "n": 66,
+     "avg": 0.287,
+     "t": 1.61,
+     "win": 47.0,
+     "total": 18.9,
+     "dd": 4.2
+    },
+    {
+     "n": 78,
+     "avg": -0.201,
+     "t": -1.38,
+     "win": 32.1,
+     "total": -15.7,
+     "dd": 19.6
+    },
+    {
+     "n": 66,
+     "avg": 0.014,
+     "t": 0.09,
+     "win": 39.4,
+     "total": 0.9,
+     "dd": 7.4
+    },
+    {
+     "n": 49,
+     "avg": -0.189,
+     "t": -1.0,
+     "win": 28.6,
+     "total": -9.2,
+     "dd": 15.2
+    }
+   ],
+   "stress": {
+    "n": 59,
+    "avg": -0.206,
+    "t": -1.26,
+    "win": 30.5,
+    "total": -12.1,
+    "dd": 18.7
+   },
+   "neighbours": -0.058,
+   "published": {
+    "n": 310,
+    "avg": -0.076,
+    "t": -1.0,
+    "win": 34.8,
+    "total": -23.6,
+    "dd": 43.0
+   },
+   "older": null,
+   "days_per_trade": 2.2,
+   "examined": true,
+   "bar": 2.49,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
    "recipe": "day_sweep",
    "symbol": "XAUUSD",
    "verdict": "FAIL",
@@ -10029,6 +12591,421 @@
     ]
    ],
    "tested": "2026-12-31T14:44+00:00"
+  },
+  {
+   "recipe": "web_097e148696",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.3, needs 2.5)",
+    "loses in the exam",
+    "positive in only 1 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "09:30",
+     "end": "09:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 255,
+    "avg": 0.005,
+    "t": 0.09,
+    "win": 46.3,
+    "total": 1.4,
+    "dd": 13.6
+   },
+   "exam": {
+    "n": 100,
+    "avg": -0.128,
+    "t": -1.31,
+    "win": 40.0,
+    "total": -12.8,
+    "dd": 16.7
+   },
+   "windows": [
+    {
+     "n": 92,
+     "avg": -0.032,
+     "t": -0.36,
+     "win": 46.7,
+     "total": -3.0,
+     "dd": 13.6
+    },
+    {
+     "n": 92,
+     "avg": 0.175,
+     "t": 1.62,
+     "win": 52.2,
+     "total": 16.1,
+     "dd": 5.2
+    },
+    {
+     "n": 87,
+     "avg": -0.123,
+     "t": -1.2,
+     "win": 39.1,
+     "total": -10.7,
+     "dd": 15.0
+    },
+    {
+     "n": 84,
+     "avg": -0.164,
+     "t": -1.55,
+     "win": 39.3,
+     "total": -13.8,
+     "dd": 15.1
+    }
+   ],
+   "stress": {
+    "n": 100,
+    "avg": -0.133,
+    "t": -1.38,
+    "win": 40.0,
+    "total": -13.3,
+    "dd": 17.1
+   },
+   "neighbours": -0.055,
+   "published": {
+    "n": 355,
+    "avg": -0.084,
+    "t": -1.58,
+    "win": 42.3,
+    "total": -29.7,
+    "dd": 36.6
+   },
+   "older": null,
+   "days_per_trade": 1.6,
+   "examined": true,
+   "bar": 2.47,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "recipe": "web_45930d3a47",
+   "symbol": "USA100",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.4, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "trend",
+      "n": 200,
+      "tf": 15
+     }
+    ],
+    "entry": {
+     "type": "failed_breakout",
+     "n": 5,
+     "tf": 15
+    },
+    "direction": "both",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 267,
+    "avg": 0.025,
+    "t": 0.11,
+    "win": 10.9,
+    "total": 6.8,
+    "dd": 77.5
+   },
+   "exam": {
+    "n": 156,
+    "avg": -0.383,
+    "t": -1.35,
+    "win": 5.1,
+    "total": -59.7,
+    "dd": 59.7
+   },
+   "windows": [
+    {
+     "n": 94,
+     "avg": 0.214,
+     "t": 0.5,
+     "win": 12.8,
+     "total": 20.1,
+     "dd": 22.4
+    },
+    {
+     "n": 97,
+     "avg": -0.499,
+     "t": -2.23,
+     "win": 8.2,
+     "total": -48.4,
+     "dd": 50.9
+    },
+    {
+     "n": 103,
+     "avg": 0.06,
+     "t": 0.15,
+     "win": 8.7,
+     "total": 6.2,
+     "dd": 30.0
+    },
+    {
+     "n": 129,
+     "avg": -0.239,
+     "t": -0.7,
+     "win": 6.2,
+     "total": -30.8,
+     "dd": 43.3
+    }
+   ],
+   "stress": {
+    "n": 150,
+    "avg": -0.375,
+    "t": -1.33,
+    "win": 5.3,
+    "total": -56.2,
+    "dd": 56.2
+   },
+   "neighbours": -0.193,
+   "published": {
+    "n": 428,
+    "avg": 0.043,
+    "t": 0.22,
+    "win": 10.0,
+    "total": 18.3,
+    "dd": 97.7
+   },
+   "older": null,
+   "days_per_trade": 1.3,
+   "examined": true,
+   "bar": 2.5,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
+   "recipe": "web_ffbb3a7eb0",
+   "symbol": "XAGUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.6, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "yesterday_break"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "r",
+     "x": 3.0
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 113,
+    "avg": 0.194,
+    "t": 1.26,
+    "win": 39.8,
+    "total": 22.0,
+    "dd": 12.3
+   },
+   "exam": {
+    "n": 59,
+    "avg": -0.243,
+    "t": -1.62,
+    "win": 32.2,
+    "total": -14.3,
+    "dd": 19.2
+   },
+   "windows": [
+    {
+     "n": 21,
+     "avg": -0.364,
+     "t": -1.62,
+     "win": 38.1,
+     "total": -7.6,
+     "dd": 8.8
+    },
+    {
+     "n": 41,
+     "avg": 0.037,
+     "t": 0.15,
+     "win": 34.1,
+     "total": 1.5,
+     "dd": 12.3
+    },
+    {
+     "n": 61,
+     "avg": 0.359,
+     "t": 1.64,
+     "win": 42.6,
+     "total": 21.9,
+     "dd": 7.2
+    },
+    {
+     "n": 49,
+     "avg": -0.166,
+     "t": -0.95,
+     "win": 32.7,
+     "total": -8.1,
+     "dd": 13.0
+    }
+   ],
+   "stress": {
+    "n": 58,
+    "avg": -0.337,
+    "t": -2.48,
+    "win": 29.3,
+    "total": -19.5,
+    "dd": 21.7
+   },
+   "neighbours": 0.092,
+   "published": {
+    "n": 172,
+    "avg": -0.037,
+    "t": -0.26,
+    "win": 32.6,
+    "total": -6.4,
+    "dd": 26.6
+   },
+   "older": null,
+   "days_per_trade": 3.2,
+   "examined": true,
+   "bar": 2.47,
+   "tested": "2026-12-31T16:13+00:00"
+  },
+  {
+   "recipe": "web_ae242b8c21",
+   "symbol": "USA100",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -1.6, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 302,
+    "avg": 0.12,
+    "t": 1.0,
+    "win": 28.8,
+    "total": 36.3,
+    "dd": 32.6
+   },
+   "exam": {
+    "n": 125,
+    "avg": -0.247,
+    "t": -1.63,
+    "win": 24.8,
+    "total": -30.9,
+    "dd": 31.2
+   },
+   "windows": [
+    {
+     "n": 110,
+     "avg": 0.33,
+     "t": 1.46,
+     "win": 33.6,
+     "total": 36.3,
+     "dd": 17.7
+    },
+    {
+     "n": 109,
+     "avg": -0.151,
+     "t": -0.92,
+     "win": 22.9,
+     "total": -16.5,
+     "dd": 29.7
+    },
+    {
+     "n": 109,
+     "avg": 0.028,
+     "t": 0.15,
+     "win": 27.5,
+     "total": 3.0,
+     "dd": 15.9
+    },
+    {
+     "n": 99,
+     "avg": -0.177,
+     "t": -0.97,
+     "win": 26.3,
+     "total": -17.5,
+     "dd": 17.5
+    }
+   ],
+   "stress": {
+    "n": 125,
+    "avg": -0.257,
+    "t": -1.72,
+    "win": 23.2,
+    "total": -32.1,
+    "dd": 32.4
+   },
+   "neighbours": -0.082,
+   "published": {
+    "n": 414,
+    "avg": -0.053,
+    "t": -0.38,
+    "win": 20.5,
+    "total": -21.8,
+    "dd": 67.9
+   },
+   "older": null,
+   "days_per_trade": 1.3,
+   "examined": true,
+   "bar": 2.46,
+   "tested": "2026-12-31T16:13+00:00"
   },
   {
    "recipe": "rsi2_dip",
@@ -13004,6 +15981,108 @@
    "tested": "2026-12-31T14:44+00:00"
   },
   {
+   "recipe": "web_45930d3a47",
+   "symbol": "XAUUSD",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -2.4, needs 2.5)",
+    "loses in the exam",
+    "positive in only 1 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "failed_breakout",
+     "n": 5,
+     "tf": 15
+    },
+    "direction": "both",
+    "stop": {
+     "type": "candle"
+    },
+    "target": {
+     "type": "none"
+    },
+    "breakeven": null,
+    "exit": "17:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 312,
+    "avg": 0.088,
+    "t": 0.38,
+    "win": 13.5,
+    "total": 27.4,
+    "dd": 54.5
+   },
+   "exam": {
+    "n": 163,
+    "avg": -0.442,
+    "t": -2.41,
+    "win": 8.6,
+    "total": -72.1,
+    "dd": 91.4
+   },
+   "windows": [
+    {
+     "n": 84,
+     "avg": -0.055,
+     "t": -0.17,
+     "win": 13.1,
+     "total": -4.6,
+     "dd": 23.5
+    },
+    {
+     "n": 117,
+     "avg": -0.015,
+     "t": -0.05,
+     "win": 13.7,
+     "total": -1.7,
+     "dd": 38.4
+    },
+    {
+     "n": 139,
+     "avg": 0.344,
+     "t": 0.83,
+     "win": 15.1,
+     "total": 47.8,
+     "dd": 36.6
+    },
+    {
+     "n": 135,
+     "avg": -0.638,
+     "t": -3.66,
+     "win": 5.9,
+     "total": -86.1,
+     "dd": 91.4
+    }
+   ],
+   "stress": {
+    "n": 158,
+    "avg": -0.507,
+    "t": -2.98,
+    "win": 8.2,
+    "total": -80.1,
+    "dd": 85.9
+   },
+   "neighbours": -0.118,
+   "published": {
+    "n": 475,
+    "avg": -0.094,
+    "t": -0.58,
+    "win": 11.8,
+    "total": -44.6,
+    "dd": 91.4
+   },
+   "older": null,
+   "days_per_trade": 1.2,
+   "examined": true,
+   "bar": 2.49,
+   "tested": "2026-12-31T16:14+00:00"
+  },
+  {
    "recipe": "noise_area",
    "symbol": "USDJPY",
    "verdict": "FAIL",
@@ -13329,6 +16408,110 @@
     ]
    ],
    "tested": "2026-12-31T14:44+00:00"
+  },
+  {
+   "recipe": "web_097e148696",
+   "symbol": "USA100",
+   "verdict": "FAIL",
+   "why": [
+    "exam result could be luck (t -2.5, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [],
+    "entry": {
+     "type": "window_break",
+     "start": "09:30",
+     "end": "09:45"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 2.0
+    },
+    "breakeven": null,
+    "exit": "16:00",
+    "per_day": 1
+   },
+   "build": {
+    "n": 259,
+    "avg": 0.016,
+    "t": 0.22,
+    "win": 44.8,
+    "total": 4.0,
+    "dd": 19.4
+   },
+   "exam": {
+    "n": 104,
+    "avg": -0.233,
+    "t": -2.5,
+    "win": 37.5,
+    "total": -24.3,
+    "dd": 26.8
+   },
+   "windows": [
+    {
+     "n": 94,
+     "avg": 0.106,
+     "t": 0.87,
+     "win": 45.7,
+     "total": 9.9,
+     "dd": 10.9
+    },
+    {
+     "n": 92,
+     "avg": -0.117,
+     "t": -1.04,
+     "win": 39.1,
+     "total": -10.8,
+     "dd": 13.5
+    },
+    {
+     "n": 94,
+     "avg": 0.026,
+     "t": 0.24,
+     "win": 50.0,
+     "total": 2.5,
+     "dd": 10.2
+    },
+    {
+     "n": 83,
+     "avg": -0.263,
+     "t": -2.48,
+     "win": 34.9,
+     "total": -21.9,
+     "dd": 23.3
+    }
+   ],
+   "stress": {
+    "n": 104,
+    "avg": -0.238,
+    "t": -2.57,
+    "win": 35.6,
+    "total": -24.8,
+    "dd": 27.3
+   },
+   "neighbours": -0.051,
+   "published": {
+    "n": 363,
+    "avg": -0.093,
+    "t": -1.8,
+    "win": 44.6,
+    "total": -33.7,
+    "dd": 41.1
+   },
+   "older": null,
+   "days_per_trade": 1.5,
+   "examined": true,
+   "bar": 2.47,
+   "tested": "2026-12-31T16:14+00:00"
   },
   {
    "recipe": "rsi2_dip",
@@ -17037,6 +20220,117 @@
     ]
    ],
    "tested": "2026-12-31T14:44+00:00"
+  },
+  {
+   "recipe": "mix_d5d62ab17c",
+   "symbol": "XAGUSD",
+   "verdict": "FAIL",
+   "why": [
+    "only 42 exam trades",
+    "exam result could be luck (t -4.5, needs 2.5)",
+    "loses in the exam",
+    "positive in only 2 of 4 periods",
+    "loses when the spread widens",
+    "only works with one exact setting"
+   ],
+   "settings": {
+    "filters": [
+     {
+      "type": "hours",
+      "start": "08:00",
+      "end": "12:00"
+     }
+    ],
+    "entry": {
+     "type": "window_break",
+     "start": "03:00",
+     "end": "05:00"
+    },
+    "direction": "long",
+    "stop": {
+     "type": "atr",
+     "x": 2.0
+    },
+    "target": {
+     "type": "r",
+     "x": 3.0
+    },
+    "breakeven": null,
+    "exit": "16:45",
+    "per_day": 1
+   },
+   "build": {
+    "n": 92,
+    "avg": 0.105,
+    "t": 0.77,
+    "win": 42.4,
+    "total": 9.7,
+    "dd": 8.5
+   },
+   "exam": {
+    "n": 42,
+    "avg": -0.548,
+    "t": -4.51,
+    "win": 21.4,
+    "total": -23.0,
+    "dd": 23.4
+   },
+   "windows": [
+    {
+     "n": 25,
+     "avg": -0.21,
+     "t": -1.29,
+     "win": 40.0,
+     "total": -5.3,
+     "dd": 6.2
+    },
+    {
+     "n": 39,
+     "avg": 0.235,
+     "t": 1.07,
+     "win": 43.6,
+     "total": 9.2,
+     "dd": 5.1
+    },
+    {
+     "n": 32,
+     "avg": 0.054,
+     "t": 0.2,
+     "win": 37.5,
+     "total": 1.7,
+     "dd": 6.1
+    },
+    {
+     "n": 38,
+     "avg": -0.5,
+     "t": -3.79,
+     "win": 23.7,
+     "total": -19.0,
+     "dd": 19.4
+    }
+   ],
+   "stress": {
+    "n": 42,
+    "avg": -0.58,
+    "t": -5.13,
+    "win": 19.0,
+    "total": -24.3,
+    "dd": 24.6
+   },
+   "neighbours": -0.001,
+   "published": {
+    "n": 116,
+    "avg": -0.153,
+    "t": -1.33,
+    "win": 31.0,
+    "total": -17.7,
+    "dd": 22.1
+   },
+   "older": null,
+   "days_per_trade": 4.1,
+   "examined": true,
+   "bar": 2.51,
+   "tested": "2026-12-31T16:14+00:00"
   },
   {
    "recipe": "opening_range",

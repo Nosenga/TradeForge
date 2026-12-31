@@ -26,6 +26,11 @@ This only happens while TradeForge and MT5 are open. If the PC was off, it catch
 
 It never places a trade.
 
+## Order flow on the Day Desk
+- **Bitcoin** shows real buying and selling from Binance's free public data. No key needed.
+- **Gold, silver, NAS100 and USDJPY** show an estimate, because nobody gives their real numbers away for free. It is worked out from how far the price moves each minute in MT5. In the first check it picked the right side 66% of the time, the candle's colour alone 65%, so don't lean on it. Once a day TradeForge scores the same estimate against the real Bitcoin numbers and shows the result under the chart.
+- "Agrees" and "against" are there to help you read the chart. On Bitcoin from 2022 to 2026, Candle Range trades that agreed with order flow did no better than the others. Your journal shows if your own reading does.
+
 ## How to use the results
 - **Failed:** forget it.
 - **Close:** interesting, not good enough. Don't trade it.

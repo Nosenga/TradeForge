@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
+import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+import order_flow
 from auth import get_current_user_from_token
 
 router = APIRouter(prefix="/api/v1/desk")
@@ -411,6 +413,32 @@ def snapshot(user_id, days=3):
     return settings, alerted, mt5, acc, day
 
 
+def flow_for(symbol, minutes=15):
+    """Order flow candles for a symbol, or None. Never stops the page: it's extra information."""
+    try:
+        import mt5_executor
+        return order_flow.read(mt5_executor.ensure_connected(), mt5_executor.broker_symbol(symbol), symbol, minutes)
+    except Exception as e:  # noqa: BLE001
+        print(f"Order flow not read for {symbol}: {type(e).__name__}: {e}")
+        return None
+
+
+def add_flow(symbol, rows):
+    """Put the order flow reading next to every sweep: r["flow"] while it forms, r["setup"]["flow"] once it's finished."""
+    f = None
+    for r in rows:
+        r["flow"] = None
+        s = r["setup"]
+        if s:
+            s["flow"] = None
+        if r["side"] or (s and not s["done"]):
+            f = f or flow_for(symbol)
+            if r["side"]:
+                r["flow"] = order_flow.for_side(f, r["side"], r["began"], r["high"] if r["side"] == "SELL" else r["low"])
+            if s and not s["done"]:
+                s["flow"] = order_flow.for_side(f, s["side"], s["began"], s["level"])
+
+
 def range_board(hours=(4, 1)):
     """Candle Range state for the four symbols, from live MT5 candles."""
     from lab import candle_range, data
@@ -426,6 +454,7 @@ def range_board(hours=(4, 1)):
         for r in rows:                             # the stop is calculated, so cut it to the prices MT5 accepts
             if r["setup"]:
                 r["setup"].update({k: round(r["setup"][k], DIGITS[sym]) for k in ("sl", "mid")})
+        add_flow(sym, rows)
         out.append({"symbol": sym, "ranges": rows, "note": "Market closed" if stale else None})
     return out
 
@@ -488,6 +517,30 @@ def live(user: dict = Depends(require_owner)):
     mine = [p for p in (mt5.positions_get() or ()) if p.magic == 0]
     return {"prices": {s: t.bid for s, t in ticks.items() if t and t.bid},
             "floating": round(sum(p.profit + p.swap for p in mine), 2), "open": len(mine)}
+
+
+@router.get("/flow")
+def flow(symbol: Literal["XAUUSD", "XAGUSD", "BTCUSD", "USA100", "USDJPY"], minutes: Literal["5", "15"] = "15",
+         user: dict = Depends(require_owner)):
+    """The order flow chart: candles, delta, running delta, the two signs, and who pushed in the last hour."""
+    import mt5_executor
+    try:
+        mt5_executor.ensure_connected()
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    from lab import data
+    f = flow_for(symbol, int(minutes))
+    if f is None or not f["volume"].any():
+        raise HTTPException(503, "No order flow for this market right now")
+    n, k = min(order_flow.SHOWN, len(f["t"])), 60 // int(minutes)
+    cvd = np.cumsum(f["delta"][-n:])
+    bars = [{"t": int(f["t"][i]), **{x: float(f[x][i]) for x in "ohlc"}, "volume": round(float(f["volume"][i]), 4),
+             "delta": round(float(f["delta"][i]), 4), "net": round(float(f["net"][i])), "cvd": round(float(cvd[i + n]), 4),
+             "absorbed": int(f["absorbed"][i]), "diverged": int(f["diverged"][i])} for i in range(-n, 0)]
+    hour = float(f["volume"][-k:].sum())
+    return {"symbol": symbol, "minutes": int(minutes), "real": f["real"], "bars": bars, "stale": bool(time.time() - f["t"][-1] > 3600),
+            "hour": round(float(f["delta"][-k:].sum()) / hour * 100) if hour else None,
+            "check": data.read_json("data/order_flow.json", None)}
 
 
 class SettingsIn(BaseModel):
@@ -724,13 +777,19 @@ def pending_alert(day, alerted, today_key):
     return msg, f"{today_key}:{','.join(sent + [day['status']])}"
 
 
+def flow_line(f):
+    if not f:
+        return "Check order flow before you enter. "
+    return f"Order flow{'' if f['real'] else ' (estimate)'}: <b>{f['verdict']}</b>, {escape(f['why'])}.\n"
+
+
 def range_alert(symbol, r):
     s = r["setup"]
     risk = abs(s["entry"] - s["sl"])
     reward = abs(s["target"] - s["entry"]) / risk if risk else 0
     return (f"🕯 <b>Candle Range {r['hours']}h {s['side']} {escape(symbol)}</b>\n<code>Entry  {s['entry']:g}</code>\n"
             f"<code>Stop   {s['sl']:g}</code>\n<code>Middle {s['mid']:g}</code>\n<code>Target {s['target']:g} ({reward:.1f}R)</code>\n"
-            "Check order flow before you enter. The bare rules had no edge in testing.")
+            f"{flow_line(s.get('flow'))}The bare rules had no edge in testing.")
 
 
 _seen = set()                                     # Candle Range setups already announced
@@ -751,6 +810,23 @@ def monitor_once(user_id, now=None):
                 if s and not s["done"] and now.timestamp() - s["at"] < 900 and (row["symbol"], s["at"]) not in _seen:
                     _seen.add((row["symbol"], s["at"]))
                     notifier.send(range_alert(row["symbol"], r))
+
+
+_flow_checked = 0.0
+
+
+def check_flow():
+    """Once a day: how good is the MT5 estimate? Compared with Binance's real numbers on Bitcoin, kept in Lab/data."""
+    global _flow_checked
+    from lab import data
+    if time.time() - _flow_checked < 86400:
+        return
+    _flow_checked = time.time()
+    import mt5_executor
+    out = order_flow.compare(mt5_executor.ensure_connected(), mt5_executor.broker_symbol("BTCUSD"))
+    if out:
+        (data.LAB / "data").mkdir(parents=True, exist_ok=True)
+        data.write_json("data/order_flow.json", {**out, "at": datetime.now(timezone.utc).isoformat(timespec="minutes")})
 
 
 def lab_due(now=None):
@@ -788,6 +864,7 @@ async def run_forever(stop=lambda: False):
             user = user or await asyncio.to_thread(get_user_by_username, owner)
             if user:
                 await asyncio.to_thread(monitor_once, user["id"])
+                await asyncio.to_thread(check_flow)
                 due = lab_due()
                 if due:
                     start_lab(*due)
