@@ -1,0 +1,175 @@
+{
+ "model": "Claude Sonnet 5.6",
+ "agreed": 0.825,
+ "answer": "turn on",
+ "filter_came_first_days": {
+  "dated": 37,
+  "hidden": 15
+ },
+ "without_one_call": {
+  "dated": {
+   "2022-03-16": 0.2291606561136324,
+   "2022-06-15": 0.3679665324138423,
+   "2022-07-27": 0.3834867286097495,
+   "2022-09-21": 0.39315629469788765,
+   "2023-03-22": 0.35350525215509804
+  },
+  "hidden": {
+   "2022-01-26": 0.2845243180335072,
+   "2022-06-15": 0.2829497606846905,
+   "2023-03-22": 0.3103421028657258
+  }
+ },
+ "results": {
+  "Whole replay": {
+   "Core alone": {
+    "total_return": 0.4126284687395516,
+    "return_per_year": 0.07037696303770113,
+    "max_drawdown": -0.25411175561825927,
+    "return_per_drawdown": 0.2769528031730468,
+    "trades": 48,
+    "win_rate": 0.4583333333333333,
+    "average_trade": 0.008727624617372545,
+    "average_win": 0.052000113555537235,
+    "average_loss": -0.027887558330305266,
+    "profit_factor": 1.440434774486352,
+    "average_days_held": 21.895833333333332,
+    "time_in_market": 0.82109375,
+    "trades_per_year": 9.45,
+    "most_borrowed": 0.0
+   },
+   "With the dated calls": {
+    "total_return": 0.5012883306611493,
+    "return_per_year": 0.08328161223720576,
+    "max_drawdown": -0.22910400047688495,
+    "return_per_drawdown": 0.36351007430622456,
+    "trades": 51,
+    "win_rate": 0.49019607843137253,
+    "average_trade": 0.00936151885615735,
+    "average_win": 0.04845840082326162,
+    "average_loss": -0.028231636881442906,
+    "profit_factor": 1.5017801522811496,
+    "average_days_held": 20.215686274509803,
+    "time_in_market": 0.80546875,
+    "trades_per_year": 10.040625,
+    "most_borrowed": 0.0
+   },
+   "With the hidden calls": {
+    "total_return": 0.437495211240591,
+    "return_per_year": 0.07406054000437079,
+    "max_drawdown": -0.24644692290743764,
+    "return_per_drawdown": 0.3005131455107962,
+    "trades": 49,
+    "win_rate": 0.46938775510204084,
+    "average_trade": 0.008747680588460026,
+    "average_win": 0.0485423407745496,
+    "average_loss": -0.02645528803769614,
+    "profit_factor": 1.4787728406995595,
+    "average_days_held": 21.040816326530614,
+    "time_in_market": 0.80546875,
+    "trades_per_year": 9.646875,
+    "most_borrowed": 0.0
+   }
+  },
+  "Training": {
+   "Core alone": {
+    "total_return": 0.3873638836568074,
+    "return_per_year": 0.11233296706116791,
+    "max_drawdown": -0.25411175561825927,
+    "return_per_drawdown": 0.4420612764956876,
+    "trades": 26,
+    "win_rate": 0.5384615384615384,
+    "average_trade": 0.014552406801690433,
+    "average_win": 0.052918627668659415,
+    "average_loss": -0.03020818420977338,
+    "profit_factor": 2.040401966841434,
+    "average_days_held": 25.53846153846154,
+    "time_in_market": 0.8567741935483871,
+    "trades_per_year": 8.454193548387098,
+    "most_borrowed": 0.0
+   },
+   "With the dated calls": {
+    "total_return": 0.4744380812126432,
+    "return_per_year": 0.13456876475952084,
+    "max_drawdown": -0.22910400047688495,
+    "return_per_drawdown": 0.5873697730262808,
+    "trades": 29,
+    "win_rate": 0.5862068965517241,
+    "average_trade": 0.015064622650830854,
+    "average_win": 0.04754813586593841,
+    "average_loss": -0.030953687737238184,
+    "profit_factor": 2.188940260939996,
+    "average_days_held": 22.20689655172414,
+    "time_in_market": 0.8309677419354838,
+    "trades_per_year": 9.429677419354839,
+    "most_borrowed": 0.0
+   },
+   "With the hidden calls": {
+    "total_return": 0.4117858893105071,
+    "return_per_year": 0.11866236710920708,
+    "max_drawdown": -0.24644692290743764,
+    "return_per_drawdown": 0.48149258959818775,
+    "trades": 27,
+    "win_rate": 0.5555555555555556,
+    "average_trade": 0.014373072001652202,
+    "average_win": 0.04755547513027019,
+    "average_loss": -0.027104931909120288,
+    "profit_factor": 2.2136269208184283,
+    "average_days_held": 23.85185185185185,
+    "time_in_market": 0.8309677419354838,
+    "trades_per_year": 8.779354838709677,
+    "most_borrowed": 0.0
+   }
+  },
+  "Locked test": {
+   "Core alone": {
+    "total_return": 0.018210496453281655,
+    "return_per_year": 0.00904613886122263,
+    "max_drawdown": -0.22438958275054988,
+    "return_per_drawdown": 0.040314433274200034,
+    "trades": 22,
+    "win_rate": 0.36363636363636365,
+    "average_trade": 0.0018437911268150268,
+    "average_win": 0.050392713857573324,
+    "average_loss": -0.025898450433618287,
+    "profit_factor": 1.0447521296951128,
+    "average_days_held": 17.59090909090909,
+    "time_in_market": 0.7663366336633664,
+    "trades_per_year": 10.978217821782179,
+    "most_borrowed": 0.0
+   },
+   "With the dated calls": {
+    "total_return": 0.018210496453281655,
+    "return_per_year": 0.00904613886122263,
+    "max_drawdown": -0.22438958275054988,
+    "return_per_drawdown": 0.040314433274200034,
+    "trades": 22,
+    "win_rate": 0.36363636363636365,
+    "average_trade": 0.0018437911268150268,
+    "average_win": 0.050392713857573324,
+    "average_loss": -0.025898450433618287,
+    "profit_factor": 1.0447521296951128,
+    "average_days_held": 17.59090909090909,
+    "time_in_market": 0.7663366336633664,
+    "trades_per_year": 10.978217821782179,
+    "most_borrowed": 0.0
+   },
+   "With the hidden calls": {
+    "total_return": 0.018210496453281655,
+    "return_per_year": 0.00904613886122263,
+    "max_drawdown": -0.22438958275054988,
+    "return_per_drawdown": 0.040314433274200034,
+    "trades": 22,
+    "win_rate": 0.36363636363636365,
+    "average_trade": 0.0018437911268150268,
+    "average_win": 0.050392713857573324,
+    "average_loss": -0.025898450433618287,
+    "profit_factor": 1.0447521296951128,
+    "average_days_held": 17.59090909090909,
+    "time_in_market": 0.7663366336633664,
+    "trades_per_year": 10.978217821782179,
+    "most_borrowed": 0.0
+   }
+  }
+ }
+}

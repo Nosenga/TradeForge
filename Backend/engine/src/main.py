@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Query, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
@@ -17,15 +19,21 @@ from auth import(
     get_current_user_from_token
 )
 from fastapi.middleware.cors import CORSMiddleware
-from database import create_trading_tables, create_bots_table, create_users_table
+from database import create_trading_tables, create_bots_table, create_users_table, create_tables, tables_ready, warm_up
 from mt_bridge import mt_bridge
 
 
 
-app = FastAPI(title="TradeForge Trading Engine", version="1.0.0")
+app = FastAPI(title="TradeForge Trading Engine", version="2.0.0")
+
+import slow_log  # writes requests that take longer than a second to the log
+app.add_middleware(slow_log.SlowLog)
 
 import hub_api  # Forge Hub (Telegram) routes, localhost + FORGE_HUB_KEY only
 app.include_router(hub_api.router)
+
+import day_desk  # Day Desk: daily goal, lot size, journal, strategy lab (reads MT5, never trades)
+app.include_router(day_desk.router)
 
 # CORS - Allow frontend to talk to backend
 app.add_middleware(
@@ -37,10 +45,13 @@ app.add_middleware(
 )
 
 
-create_users_table()
-create_trading_tables()
-create_bots_table()
-create_paper_accounts_table()
+if not tables_ready():
+    create_users_table()
+    create_tables()               # candles
+    create_trading_tables()
+    create_bots_table()
+    create_paper_accounts_table()
+    day_desk.create_desk_tables()
 
 # Start scheduler on app startup
 @app.on_event("startup")
@@ -49,8 +60,25 @@ async def startup_event():
     # Load saved bots and start the 60s loop. Before this, the loop exited at
     # once (running was still False) and no bots were loaded, so after a
     # restart Start/Stop answered "Bot not found" and RUNNING bots never ran.
+    day_desk.park_classic_once()  # the old bots start switched off (Classic page)
     bot_scheduler.start_scheduler()
     print("🤖 Bot scheduler ready.")
+
+    # ForgeHub: answer /status /pause /resume /today in Telegram (one listener per PC, shared with SignalForge)
+    app.state.forgehub = hub_api.start_listener()
+
+    # Reprice open paper positions (manual ones too), check SL/TP, keep equity right
+    import paper_monitor
+    app.state.paper_monitor_running = True
+    app.state.freeze_watch = asyncio.create_task(slow_log.watch_freezes())
+    asyncio.create_task(paper_monitor.run_forever(lambda: not app.state.paper_monitor_running))
+    print(f"📈 Paper position monitor every {paper_monitor.INTERVAL:.0f}s.")
+
+    # The first page shouldn't have to wait for new database connections
+    asyncio.create_task(asyncio.to_thread(warm_up))
+
+    # Day Desk: journal sync and Telegram alerts for the daily goal and loss limit
+    asyncio.create_task(day_desk.run_forever(lambda: not app.state.paper_monitor_running))
 
     # The old WebSocket MT bridge (mt_bridge.py) is no longer started: live
     # orders now go through mt5_executor (official MetaTrader5 package).
@@ -59,6 +87,9 @@ async def startup_event():
 async def shutdown_event():
     """Stop the bot scheduler and MT bridge on app shutdown."""
     bot_scheduler.running = False
+    app.state.paper_monitor_running = False
+    if getattr(app.state, "forgehub", None):
+        app.state.forgehub.stop()
     print("🤖 Bot scheduler stopped.")
     await mt_bridge.stop()
 
@@ -88,15 +119,23 @@ class UserResponse(BaseModel):
     id: int
     username:str
     email:str
-    full_name:str
+    full_name:Optional[str] = None      # optional when you register, so it can be empty here too
     is_active:bool = True
+
+_pool = ThreadPoolExecutor(8, thread_name_prefix="ask")
+
+
+def together(*jobs):
+    """Run a few database questions side by side: the waiting is for the distance, so four take as long as one."""
+    return [f.result() for f in [_pool.submit(j) for j in jobs]]
+
 
 # ============================================
 # AUTH ENDPOINTS
 # ============================================
 
 @app.post("/api/v1/auth/register", response_model=UserResponse)
-async def register(request: RegisterRequest):
+def register(request: RegisterRequest):
     """Register a new user."""
     # Check if username exists
     if get_user_by_username(request.username):
@@ -133,7 +172,7 @@ async def register(request: RegisterRequest):
 
 
 @app.post("/api/v1/auth/login", response_model=TokenResponse)
-async def login(request: LoginRequest):
+def login(request: LoginRequest):
     """Login and get JWT token."""
     # Get user
     user = get_user_by_username(request.username)
@@ -172,7 +211,7 @@ async def login(request: LoginRequest):
 
 
 @app.get("/api/v1/auth/me", response_model=UserResponse)
-async def get_current_user_info(
+def get_current_user_info(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get current user information (protected route)."""
@@ -186,13 +225,13 @@ async def get_current_user_info(
 
 
 @app.get("/api/v1/auth/protected")
-async def protected_route(
+def protected_route(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Example protected route."""
     return {
         "message": f"Hello {current_user['username']}! You are authenticated.",
-        "user": current_user
+        "user": {k: v for k, v in current_user.items() if k != "password_hash"}
     }
 
 #----------------------------------------------------------------------------------------
@@ -201,7 +240,7 @@ async def health_check():
     return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
 
 @app.get("/api/v1/market-data/{symbol}", dependencies=[Depends(get_current_user_from_token)])
-async def get_market_data_endpoint(
+def get_market_data_endpoint(
     symbol: str,
     interval: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc."),
     limit: int = Query(100, description="Number of candles", ge=1, le=1000)
@@ -212,7 +251,7 @@ async def get_market_data_endpoint(
     return data
 
 @app.get("/api/v1/market-data/{symbol}/latest", dependencies=[Depends(get_current_user_from_token)])
-async def get_latest_price_endpoint(symbol: str):
+def get_latest_price_endpoint(symbol: str):
     """Live MT5 bid/ask when MT5 is the data source, else the last stored 1h close."""
     from market_data import live_quote
     q = live_quote(symbol)
@@ -232,7 +271,7 @@ async def get_latest_price_endpoint(symbol: str):
 # ============================================
 
 @app.get("/api/v1/signals/multi", dependencies=[Depends(get_current_user_from_token)])  # <-- STATIC route FIRST!
-async def get_multi_signals_endpoint(
+def get_multi_signals_endpoint(
     symbols: str = Query(..., description="Comma-separated symbols: EURUSD,GBPUSD"),
     timeframe: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc.")
 ):
@@ -259,7 +298,7 @@ async def get_multi_signals_endpoint(
     }
 
 @app.get("/api/v1/signals/{symbol}", dependencies=[Depends(get_current_user_from_token)])  # <-- DYNAMIC route AFTER static routes!
-async def get_signal_endpoint(
+def get_signal_endpoint(
     symbol: str,
     timeframe: str = Query("1h", description="Timeframe: 1h, 4h, 1d, etc."),
     limit: int = Query(100, description="Number of candles", ge=20, le=500)
@@ -269,6 +308,8 @@ async def get_signal_endpoint(
         if 'error' in result:
             raise HTTPException(status_code=404, detail=result['error'])
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 # =================================================
@@ -290,7 +331,7 @@ import pandas as pd
 # ============================================
 
 @app.get("/api/v1/indicators/rsi/{symbol}", dependencies=[Depends(get_current_user_from_token)])
-async def get_rsi_endpoint(
+def get_rsi_endpoint(
     symbol: str,
     interval: str = Query("1h"),
     period: int = Query(14),
@@ -334,7 +375,7 @@ async def get_rsi_endpoint(
 
 
 @app.get("/api/v1/indicators/macd/{symbol}", dependencies=[Depends(get_current_user_from_token)])
-async def get_macd_endpoint(
+def get_macd_endpoint(
     symbol: str,
     interval: str = Query("1h"),
     fast: int = Query(12),
@@ -384,7 +425,7 @@ async def get_macd_endpoint(
 
 
 @app.get("/api/v1/indicators/bollinger/{symbol}", dependencies=[Depends(get_current_user_from_token)])
-async def get_bollinger_endpoint(
+def get_bollinger_endpoint(
     symbol: str,
     interval: str = Query("1h"),
     window: int = Query(20),
@@ -431,7 +472,7 @@ async def get_bollinger_endpoint(
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/v1/strategies")
-async def get_strategies(current_user: dict = Depends(get_current_user_from_token)):
+def get_strategies(current_user: dict = Depends(get_current_user_from_token)):
     """Strategies with their real status (your running bots) and held-out results in R.
 
     Numbers come only from Docs/strategy-holdout.csv (holdout_strategies.py);
@@ -480,7 +521,7 @@ HELD_OUT_SHARE = 0.30
 
 
 @app.post("/api/v1/backtest")
-async def run_backtest(
+def run_backtest(
     request: BacktestRequest,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -546,13 +587,13 @@ class OrderRequest(BaseModel):
     take_profit: float = None
 
 @app.get("/api/v1/market-status")
-async def get_market_status():
+def get_market_status():
     """Get current market hours status."""
     return MarketHours.get_status()
 
 
 @app.post("/api/v1/trade/order")
-async def place_order(
+def place_order(
 
     request: OrderRequest,
     current_user: dict = Depends(get_current_user_from_token)
@@ -599,6 +640,8 @@ async def place_order(
             "created_at":order.created_at
         }
     
+    except HTTPException:
+        raise                       # "market is closed" and the like, not a server error
     except ValueError:
         raise HTTPException(400, "Lot size must be a valid number")
     
@@ -606,7 +649,7 @@ async def place_order(
         raise HTTPException(500, str(e))
 
 @app.get("/api/v1/trade/orders")
-async def get_orders(
+def get_orders(
     status: str = None,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -620,12 +663,13 @@ async def get_orders(
 
 
 @app.get("/api/v1/trade/positions")
-async def get_positions(
+def get_positions(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get user's open positions."""
     try:
-        positions = OrderManager.get_positions(current_user['id'])
+        import paper_monitor
+        positions = paper_monitor.positions_now(current_user['id'])   # live prices, SL/TP, equity
         return {"positions": positions}
         
     except Exception as e:
@@ -658,7 +702,7 @@ class CreateBotRequest(BaseModel):
     strategy_id: int = Field(..., ge=1, le=8)
 
 @app.post("/api/v1/bots/create")
-async def create_bot(
+def create_bot(
     request: CreateBotRequest,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -696,7 +740,9 @@ async def start_bot(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Start a bot."""
-    result = bot_scheduler.start_bot(bot_id, current_user['id'])
+    if not bot_scheduler.running:
+        bot_scheduler.start_scheduler()          # needs the event loop, so not in the thread
+    result = await asyncio.to_thread(bot_scheduler.start_bot, bot_id, current_user['id'])
     
     if 'error' in result:
         raise HTTPException(404, result['error'])
@@ -705,7 +751,7 @@ async def start_bot(
 
 
 @app.post("/api/v1/bots/{bot_id}/stop")
-async def stop_bot(
+def stop_bot(
     bot_id: int,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -719,7 +765,7 @@ async def stop_bot(
 
 
 @app.get("/api/v1/bots")
-async def get_bots(
+def get_bots(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get user's bots."""
@@ -727,7 +773,7 @@ async def get_bots(
     return {"bots": bots}
 
 @app.delete("/api/v1/bots/{bot_id}")
-async def delete_bot(
+def delete_bot(
     bot_id: int,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -745,7 +791,7 @@ async def delete_bot(
     return result
 
 @app.post("/api/v1/trade/close/{position_id}")
-async def close_position_endpoint(
+def close_position_endpoint(
     position_id: str,
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -782,7 +828,7 @@ async def close_position_endpoint(
     }
 
 @app.post("/api/v1/trade/cleanup")
-async def cleanup_positions(
+def cleanup_positions(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Close all open positions for the current user."""
@@ -823,7 +869,7 @@ async def cleanup_positions(
 # ============================================
 
 @app.get("/api/v1/dashboard")
-async def get_dashboard(
+def get_dashboard(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get all dashboard data in one call."""
@@ -832,18 +878,12 @@ async def get_dashboard(
     from paper_account import PaperAccountManager
     
     try:
-        # Get positions
-        positions = OrderManager.get_positions(current_user['id'])
-        
-        # Get orders (last 50)
-        orders = OrderManager.get_orders(current_user['id'])
-        
-        # Get bots
-        bots = bot_scheduler.get_all_bots(current_user['id'])
-        
         # Paper account: real balance and closed-trade stats
         # (orders.close_position -> PaperAccountManager.update_balance keeps these)
-        account = PaperAccountManager.get_or_create(current_user['id'])
+        uid = current_user['id']
+        positions, orders, bots, account = together(
+            lambda: OrderManager.get_positions(uid), lambda: OrderManager.get_orders(uid),
+            lambda: bot_scheduler.get_all_bots(uid), lambda: PaperAccountManager.get_or_create(uid))
 
         open_pnl = sum(float(p['pnl'] or 0) for p in positions)
         realized_pnl = account['balance'] - account['starting_balance']
@@ -881,7 +921,7 @@ async def get_dashboard(
 # ============================================
 
 @app.get("/api/v1/market-overview")
-async def get_market_overview(
+def get_market_overview(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get live market data + signals for key symbols."""
@@ -891,15 +931,14 @@ async def get_market_overview(
     # Your symbols (set OVERVIEW_SYMBOLS in .env to change; BTC only if your broker offers it)
     symbols = [s.strip().upper() for s in
                os.getenv("OVERVIEW_SYMBOLS", "EURUSD,GBPUSD,USDJPY,XAUUSD").split(",") if s.strip()]
-    result = []
-    
-    for symbol in symbols:
+
+    def one(symbol):
         try:
             # Get latest price
-            data = get_or_fetch_market_data(symbol, "1h", 2)
+            data = get_or_fetch_market_data(symbol, "1h", 100)       # the same candles the signal reads
             
             if not data or len(data) < 2:
-                continue
+                return None
             
             from market_data import live_quote
             latest = data[0]
@@ -921,7 +960,7 @@ async def get_market_overview(
             # Get signal
             signal_data = analyze_symbol(symbol, "1h", 100)
             
-            result.append({
+            return {
                 "symbol": symbol,
                 "price": current_price,
                 "change": change,
@@ -933,19 +972,19 @@ async def get_market_overview(
                     "confidence": signal_data.get('confidence', 0.0) if signal_data else 0.0,
                     "reasons": signal_data.get('reasons', []) if signal_data else []
                 }
-            })
+            }
         except Exception as e:
             print(f"❌ Error for {symbol}: {e}")
-            continue
+            return None
     
-    return {"markets": result}
+    return {"markets": [m for m in together(*(lambda s=s: one(s) for s in symbols)) if m]}
 
 # ============================================
 # MT5 BRIDGE
 # ============================================
 
 @app.get("/api/v1/mt-bridge/status", dependencies=[Depends(get_current_user_from_token)])
-async def mt_bridge_status():
+def mt_bridge_status():
     """Check MT5 bridge connection status."""
     return {
         "connected": mt_bridge.connected,
@@ -1002,7 +1041,7 @@ class MT5OrderRequest(BaseModel):
 
 
 @app.get("/api/v1/mt5/status")
-async def mt5_status(current_user: dict = Depends(require_mt5_owner)):
+def mt5_status(current_user: dict = Depends(require_mt5_owner)):
     """Connection, account (must be DEMO), TradeForge positions and the active limits."""
     limits = risk_guard.RiskLimits.from_env()
     try:
@@ -1014,7 +1053,7 @@ async def mt5_status(current_user: dict = Depends(require_mt5_owner)):
 
 
 @app.post("/api/v1/mt5/order")
-async def mt5_order(request: MT5OrderRequest, current_user: dict = Depends(require_mt5_owner)):
+def mt5_order(request: MT5OrderRequest, current_user: dict = Depends(require_mt5_owner)):
     """Send one market order to MT5 after the risk guard approves it."""
     try:
         mt5_executor.connect()
@@ -1028,7 +1067,7 @@ async def mt5_order(request: MT5OrderRequest, current_user: dict = Depends(requi
 
 
 @app.get("/api/v1/mt5/symbols")
-async def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5_owner)):
+def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5_owner)):
     """List the broker's symbol names, e.g. ?search=BTC, to set MT5_SYMBOL_MAP."""
     try:
         return {"symbols": mt5_executor.find_symbols(search)}
@@ -1037,7 +1076,7 @@ async def mt5_symbols(search: str = "", current_user: dict = Depends(require_mt5
 
 
 @app.get("/api/v1/chart/trades/{symbol}")
-async def chart_trades(symbol: str, days: int = Query(90, ge=1, le=730),
+def chart_trades(symbol: str, days: int = Query(90, ge=1, le=730),
                        current_user: dict = Depends(get_current_user_from_token)):
     """Everything the Chart page marks on the candles for one symbol.
 
@@ -1077,7 +1116,7 @@ async def chart_trades(symbol: str, days: int = Query(90, ge=1, le=730),
 
 
 @app.post("/api/v1/mt5/close-all")
-async def mt5_close_all(current_user: dict = Depends(require_mt5_owner)):
+def mt5_close_all(current_user: dict = Depends(require_mt5_owner)):
     """Emergency stop: close every open TradeForge position in MT5 (manual trades untouched)."""
     try:
         mt5_executor.connect()
@@ -1093,19 +1132,25 @@ from paper_account import PaperAccountManager
 
 
 @app.get("/api/v1/account")
-async def get_account(
+def get_account(
     current_user: dict = Depends(get_current_user_from_token)
 ):
     """Get the user's paper trading account."""
     try:
-        account = PaperAccountManager.get_or_create(current_user['id'])
+        import paper_monitor
+        account, positions = together(lambda: PaperAccountManager.get_or_create(current_user['id']),
+                                      lambda: OrderManager.get_positions(current_user['id']))
+        equity = account['balance'] + sum(float(p.get('pnl') or 0) for p in positions)
+        if abs(equity - account['equity']) >= 0.01 or (not positions and account['used_margin']):
+            paper_monitor.refresh_equity(current_user['id'])   # equity = balance + open P&L
+            account = PaperAccountManager.get_or_create(current_user['id'])
         return account
     except Exception as e:
         raise HTTPException(500, str(e))
 
 
 @app.post("/api/v1/account/reset")
-async def reset_account(
+def reset_account(
     new_balance: float = Query(10000.00, gt=0, le=10_000_000),
     current_user: dict = Depends(get_current_user_from_token)
 ):
@@ -1124,7 +1169,7 @@ from news_calendar import  MarketNews
 
 
 @app.get("/api/v1/news")
-async def get_news(
+def get_news(
     category: str = "general",
     limit: int = 10,
     current_user: dict = Depends(get_current_user_from_token)

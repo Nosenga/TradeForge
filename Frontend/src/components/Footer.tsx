@@ -1,20 +1,19 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Logo from './Logo';
+import { VERSION } from '../version';
 import { GitBranch, Globe2, Mail, AlertTriangle } from 'lucide-react';
-
-const APP_VERSION = '1.0.0';
 
 const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
 
   const quickLinks = [
-    { path: '/', label: 'Dashboard' },
-    { path: '/strategies', label: 'Strategies' },
+    { path: '/', label: 'Day Desk' },
+    { path: '/journal', label: 'Journal' },
+    { path: '/lab', label: 'Strategy lab' },
     { path: '/chart', label: 'Charts' },
-    { path: '/backtest', label: 'Backtest' },
-    { path: '/trading', label: 'Trading' },
     { path: '/learn', label: 'Learn' },
+    { path: '/classic', label: 'Classic' },
   ];
 
   const legalLinks = [
@@ -30,7 +29,7 @@ const Footer: React.FC = () => {
           <div className="lg:col-span-2">
             <Logo size="md" />
             <p className="text-text-secondary text-sm mt-3 max-w-sm">
-              A modern algorithmic trading platform for building, testing, and running automated strategies.
+              A day trading desk that plans your trades, tests strategies honestly and tells you when to stop.
             </p>
             <div className="flex items-center gap-3 mt-5">
               <a
@@ -112,7 +111,7 @@ const Footer: React.FC = () => {
             © {currentYear} TradeForge. All rights reserved.
           </p>
           <p className="text-text-tertiary text-xs font-mono">
-            v{APP_VERSION}
+            TradeForge {VERSION}
           </p>
         </div>
       </div>

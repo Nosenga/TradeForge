@@ -193,12 +193,15 @@ const IndicatorChart: React.FC<Props> = ({ symbol, timeframe, show, onUpdated })
         setLoading(true);
         setError('');
       }
+      const mine = series.current;                      // another market was picked meanwhile? Then this answer is too late
       try {
         const [candleRes, tradesRes, latestRes] = await Promise.all([
           marketData.getOHLCV(symbol, timeframe, CANDLES),
           api.get(`/api/v1/chart/trades/${symbol}`).catch(() => null),
           marketData.getLatest(symbol).catch(() => null),
         ]);
+        if (series.current !== mine) return;
+        setError('');
         const raw: any[] = Array.isArray(candleRes.data) ? candleRes.data : candleRes.data?.data || [];
         if (!raw.length) {
           if (first) setError(`No data available for ${symbol} (${timeframe}). Is MT5 open?`);
@@ -249,9 +252,9 @@ const IndicatorChart: React.FC<Props> = ({ symbol, timeframe, show, onUpdated })
         });
       } catch (err) {
         console.error('Chart error:', err);
-        if (first) setError('Failed to load chart data. Is the backend running?');
+        if (first && series.current === mine) setError('Failed to load chart data. Is the backend running?');
       } finally {
-        if (first) setLoading(false);
+        if (first && series.current === mine) setLoading(false);
       }
     },
     [symbol, timeframe, drawTrades],

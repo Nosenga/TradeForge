@@ -74,6 +74,14 @@ async def hub_status():
                          f"· equity {acc['equity']:.2f}")
         except Exception as e:  # noqa: BLE001
             lines.append(f"MT5 not reachable: {e}")
+    try:                                   # Day Desk: the last alerts and whether they reached you
+        import day_desk
+        for e in day_desk.alert_log()["log"][:3]:
+            lines.append(f"Day Desk {str(e.get('at', ''))[11:16]} UTC: {e.get('title', '')} ({e.get('result', '')})")
+    except Exception:  # noqa: BLE001
+        pass
+    if bot_scheduler.paused:
+        lines.append("Paused from Telegram: no new bot entries. Send /resume trade to undo.")
     return {"paused": bot_scheduler.paused, "lines": lines}
 
 
@@ -106,3 +114,40 @@ async def hub_today():
     except Exception as e:  # noqa: BLE001
         out["lines"].append(f"Paper results unavailable: {e}")
     return out
+
+
+class LocalForge:
+    """ForgeHub's in-process adapter for TradeForge (used when the listener runs inside TradeForge)."""
+    key, name, icon, can_pause = "tradeforge", "TradeForge", "🛠", True
+    label = "🛠 TradeForge"
+
+    def alive(self):
+        return True
+
+    def status(self):
+        return asyncio.run(hub_status())
+
+    def pause(self):
+        return asyncio.run(hub_pause())["message"]
+
+    def resume(self):
+        return asyncio.run(hub_resume())["message"]
+
+    def today(self):
+        return asyncio.run(hub_today())
+
+
+def start_listener():
+    """Start ForgeHub's Telegram command listener in a thread (no-op without a token or with FORGE_HUB_COMMANDS=false)."""
+    if os.getenv("FORGE_HUB_COMMANDS", "true").strip().lower() == "false":
+        return None
+    from forgehub import forges as fg
+    from forgehub.config import Settings
+    from forgehub.hub import Hub
+    import threading
+    s = Settings.load()
+    if not (s.token and s.chat_id):
+        return None
+    hub = Hub(s, forges=fg.build(s, local=LocalForge()))
+    threading.Thread(target=hub.run_when_free, args=("TradeForge",), name="forgehub", daemon=True).start()
+    return hub

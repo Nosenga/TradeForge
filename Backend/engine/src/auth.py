@@ -4,6 +4,7 @@ Handles JWT tokens, password hashing, and user authentication.
 """
 
 import os
+import time
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from jose import JWTError, jwt
@@ -95,6 +96,23 @@ def decode_token(token: str):
         return None
 
 
+KNOWN_FOR = 60                     # seconds an account is remembered between requests
+_known = {}
+
+
+def known_user(username):
+    """The account, read from the database at most once a minute. A page asks for it with every request, and the
+    database is far away. Logging in never uses this copy."""
+    at, user = _known.get(username, (0, None))
+    if user is None or time.monotonic() - at > KNOWN_FOR:
+        user = get_user_by_username(username)
+        if user is None:
+            _known.pop(username, None)
+            return None
+        _known[username] = time.monotonic(), user
+    return dict(user)
+
+
 def get_current_user(token: str):
     """Get current user from token."""
     payload = decode_token(token)
@@ -105,15 +123,15 @@ def get_current_user(token: str):
     if username is None:
         return None
     
-    user = get_user_by_username(username)
-    return user
+    return known_user(username)
 
 
 # ============================================
 # AUTHENTICATION DEPENDENCIES
 # ============================================
 
-async def get_current_user_from_token(
+# Not async: it reads the database, and an async function would stop the whole server while it waits.
+def get_current_user_from_token(
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     """Dependency for protected routes."""

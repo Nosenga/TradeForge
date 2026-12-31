@@ -1,4 +1,5 @@
 import React from 'react';
+import { VERSION } from '../version';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg';
@@ -45,6 +46,7 @@ const Logo: React.FC<LogoProps> = ({ size = 'md', showText = true }) => {
         <span className={`font-bold tracking-tight ${text}`}>
           <span className="text-text-primary">Trade</span>
           <span className="gradient-text">Forge</span>
+          <span className="ml-1.5 align-middle text-[.65rem] font-semibold font-mono text-trade-blue bg-trade-blue/10 border border-trade-blue/30 rounded px-1 py-0.5">{VERSION}</span>
         </span>
       )}
     </div>

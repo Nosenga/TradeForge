@@ -55,6 +55,21 @@ class Decision:
         return self.allowed
 
 
+def check_alpha(account: dict, limits: Optional[RiskLimits] = None) -> Decision:
+    """The two rules every order of the ALPHA bot has to pass: the kill switch, and demo accounts only.
+
+    Its sizes, stops and loss limit come from Alpha/config/system.yaml and alpha/bot.py, so the lot cap
+    and symbol list above, which belong to the older bots, don't apply.
+    """
+    limits = limits or RiskLimits.from_env()
+    if not limits.live_trading_enabled:
+        return Decision(False, "Trading is switched off (set LIVE_TRADING_ENABLED=true in .env)")
+    mode = str(account.get("trade_mode", "")).upper()
+    if mode != "DEMO":
+        return Decision(False, f"Refused: account is {mode or 'UNKNOWN'}, only DEMO accounts are allowed")
+    return Decision(True, "OK")
+
+
 def check_order(symbol: str, action: str, lot_size: float, price: float,
                 stop_loss: Optional[float], account: dict,
                 open_positions: list, day_start_balance: float,

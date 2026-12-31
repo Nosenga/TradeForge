@@ -1,0 +1,356 @@
+{
+ "engine": "USA100",
+ "safe": "XAUUSD",
+ "line_days": 200,
+ "trend_gaps": {
+  "USA500": 0.0424296,
+  "USA100": 0.285637,
+  "USA30": -0.042727
+ },
+ "safe_candidates": {
+  "CASH": {
+   "return": 0.0,
+   "before_swap": 0.0,
+   "correlation": 0.0,
+   "allowed": true
+  },
+  "US10YR": {
+   "return": -0.09699378061828265,
+   "before_swap": -0.09699378061828265,
+   "correlation": 0.11941239123621729,
+   "allowed": true
+  },
+  "EUBUND": {
+   "return": -0.17470827375076156,
+   "before_swap": -0.17470827375076156,
+   "correlation": 0.1294416637961928,
+   "allowed": true
+  },
+  "XAUUSD": {
+   "return": 0.01767928862124897,
+   "before_swap": 0.08917928862124896,
+   "correlation": 0.12892850307969841,
+   "allowed": true
+  }
+ },
+ "neighbors": {
+  "200-day line": {
+   "total_return": 0.2552499790792868,
+   "return_per_year": 0.07672115662572598,
+   "max_drawdown": -0.2860996646331696,
+   "return_per_drawdown": 0.26816234379056714,
+   "trades": 11,
+   "win_rate": 0.45454545454545453,
+   "average_trade": 0.026223254032782865,
+   "average_win": 0.10510707582587112,
+   "average_loss": -0.039513264128124004,
+   "profit_factor": 2.1527948311884106,
+   "average_days_held": 70.45454545454545,
+   "time_in_market": 1.0
+  },
+  "100-day line": {
+   "total_return": 0.052948651991927775,
+   "return_per_year": 0.016918040078678365,
+   "max_drawdown": -0.31285384154275253,
+   "return_per_drawdown": 0.054076497815247246,
+   "trades": 35,
+   "win_rate": 0.42857142857142855,
+   "average_trade": 0.002703251109981375,
+   "average_win": 0.04132254547718588,
+   "average_loss": -0.026261219665422008,
+   "profit_factor": 1.1063787579480058,
+   "average_days_held": 22.142857142857142,
+   "time_in_market": 1.0
+  },
+  "150-day line": {
+   "total_return": 0.2845954557972359,
+   "return_per_year": 0.08484231528445774,
+   "max_drawdown": -0.24484101155759663,
+   "return_per_drawdown": 0.3465200325089302,
+   "trades": 13,
+   "win_rate": 0.46153846153846156,
+   "average_trade": 0.021621522731276717,
+   "average_win": 0.07683917907944508,
+   "average_loss": -0.025707896995724733,
+   "profit_factor": 2.6526414621593988,
+   "average_days_held": 59.61538461538461,
+   "time_in_market": 1.0
+  },
+  "250-day line": {
+   "total_return": 0.16912194312241047,
+   "return_per_year": 0.05212026087409982,
+   "max_drawdown": -0.30886419756005856,
+   "return_per_drawdown": 0.16874814655060513,
+   "trades": 19,
+   "win_rate": 0.3157894736842105,
+   "average_trade": 0.013851385232522584,
+   "average_win": 0.09973039655068054,
+   "average_loss": -0.025785081529704164,
+   "profit_factor": 1.5634870915502967,
+   "average_days_held": 40.78947368421053,
+   "time_in_market": 1.0
+  },
+  "200-day exponential": {
+   "total_return": 0.1708193469295729,
+   "return_per_year": 0.052616712511762254,
+   "max_drawdown": -0.29029850963093595,
+   "return_per_drawdown": 0.18125037079472178,
+   "trades": 23,
+   "win_rate": 0.4782608695652174,
+   "average_trade": 0.008657185251823974,
+   "average_win": 0.05612687559536238,
+   "average_loss": -0.03485669756308623,
+   "profit_factor": 1.460181177421053,
+   "average_days_held": 33.69565217391305,
+   "time_in_market": 1.0
+  },
+  "50-day crossing 200-day": {
+   "total_return": 0.1329103984520681,
+   "return_per_year": 0.04141133224674398,
+   "max_drawdown": -0.32606999103060585,
+   "return_per_drawdown": 0.1270013597873746,
+   "trades": 3,
+   "win_rate": 0.3333333333333333,
+   "average_trade": 0.0827520899413221,
+   "average_win": 0.5221586464550902,
+   "average_loss": -0.13695118831556197,
+   "profit_factor": 1.5197472647482182,
+   "average_days_held": 258.3333333333333,
+   "time_in_market": 1.0
+  }
+ },
+ "neighbors_pass": true,
+ "training": {
+  "dates": [
+   "2022-01-03",
+   "2024-12-31"
+  ],
+  "total_return": 0.2552499790792868,
+  "return_per_year": 0.07672115662572598,
+  "max_drawdown": -0.2860996646331696,
+  "return_per_drawdown": 0.26816234379056714,
+  "trades": 11,
+  "win_rate": 0.45454545454545453,
+  "average_trade": 0.026223254032782865,
+  "average_win": 0.10510707582587112,
+  "average_loss": -0.039513264128124004,
+  "profit_factor": 2.1527948311884106,
+  "average_days_held": 70.45454545454545,
+  "time_in_market": 1.0,
+  "switches": 10,
+  "switches_per_year": 3.2516129032258063,
+  "time_in": {
+   "USA100": 0.6619354838709678,
+   "XAUUSD": 0.33806451612903227
+  },
+  "switch_dates": [
+   {
+    "date": "2022-01-21",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2022-02-02",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2022-02-03",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2022-03-30",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2022-03-31",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2023-01-27",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2023-03-13",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2023-03-14",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2024-08-08",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2024-08-09",
+    "from": "XAUUSD",
+    "to": "USA100"
+   }
+  ],
+  "double_cost": {
+   "total_return": 0.24213926659798357,
+   "return_per_year": 0.0730514192867453,
+   "max_drawdown": -0.28966025948198804,
+   "return_per_drawdown": 0.2521968992825813,
+   "trades": 11,
+   "win_rate": 0.45454545454545453,
+   "average_trade": 0.02524779975210806,
+   "average_win": 0.10411308506310953,
+   "average_loss": -0.040473271340393156,
+   "profit_factor": 2.0708289847397237,
+   "average_days_held": 70.45454545454545,
+   "time_in_market": 1.0
+  },
+  "without_overnight_charge": {
+   "total_return": 0.5745494054275806,
+   "return_per_year": 0.1590644732848172,
+   "max_drawdown": -0.24531853068699028,
+   "return_per_drawdown": 0.6483997472158866,
+   "trades": 11,
+   "win_rate": 0.45454545454545453,
+   "average_trade": 0.051076994229175304,
+   "average_win": 0.14520780248912546,
+   "average_loss": -0.02736534598744983,
+   "profit_factor": 4.645603635828099,
+   "average_days_held": 70.45454545454545,
+   "time_in_market": 1.0
+  },
+  "just_holding_the_engine": {
+   "total_return": 0.018290440030631183,
+   "return_per_year": 0.005911009035799886,
+   "max_drawdown": -0.3996951934646006,
+   "return_per_drawdown": 0.014788791890546965,
+   "trades": 1,
+   "win_rate": 1.0,
+   "average_trade": 0.018290440030631183,
+   "average_win": 0.018290440030631183,
+   "average_loss": null,
+   "profit_factor": null,
+   "average_days_held": 775.0,
+   "time_in_market": 1.0
+  }
+ },
+ "locked_test": {
+  "dates": [
+   "2025-01-02",
+   "2026-12-11"
+  ],
+  "total_return": 0.014122615980417086,
+  "return_per_year": 0.00702256888552566,
+  "max_drawdown": -0.2634564018521127,
+  "return_per_drawdown": 0.026655525681504116,
+  "trades": 10,
+  "win_rate": 0.3,
+  "average_trade": 0.0025700254408924763,
+  "average_win": 0.06823242415303447,
+  "average_loss": -0.02557100257859695,
+  "profit_factor": 1.0743924733918209,
+  "average_days_held": 50.5,
+  "time_in_market": 1.0,
+  "switches": 9,
+  "switches_per_year": 4.4910891089108915,
+  "time_in": {
+   "USA100": 0.8297029702970297,
+   "XAUUSD": 0.1702970297029703
+  },
+  "switch_dates": [
+   {
+    "date": "2025-03-07",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2025-05-13",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2026-03-16",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2026-03-17",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2026-03-19",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2026-04-09",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2026-11-06",
+    "from": "USA100",
+    "to": "XAUUSD"
+   },
+   {
+    "date": "2026-11-12",
+    "from": "XAUUSD",
+    "to": "USA100"
+   },
+   {
+    "date": "2026-11-16",
+    "from": "USA100",
+    "to": "XAUUSD"
+   }
+  ],
+  "double_cost": {
+   "total_return": 0.004534439975054205,
+   "return_per_year": 0.0022601661242638293,
+   "max_drawdown": -0.26566272279741776,
+   "return_per_drawdown": 0.008507652486823785,
+   "trades": 10,
+   "win_rate": 0.3,
+   "average_trade": 0.0016157927806687456,
+   "average_win": 0.06716472504458608,
+   "average_loss": -0.02647660676101011,
+   "profit_factor": 1.0231614743837025,
+   "average_days_held": 50.5,
+   "time_in_market": 1.0
+  },
+  "without_overnight_charge": {
+   "total_return": 0.17692914321730635,
+   "return_per_year": 0.0846886822048416,
+   "max_drawdown": -0.2496310787474637,
+   "return_per_drawdown": 0.3392553628729694,
+   "trades": 10,
+   "win_rate": 0.3,
+   "average_trade": 0.018504716646034834,
+   "average_win": 0.11325203603137705,
+   "average_loss": -0.022101277376254686,
+   "profit_factor": 1.9784119203041077,
+   "average_days_held": 50.5,
+   "time_in_market": 1.0
+  },
+  "just_holding_the_engine": {
+   "total_return": 0.07842286338727322,
+   "return_per_year": 0.03839378205164379,
+   "max_drawdown": -0.23716280611421114,
+   "return_per_drawdown": 0.1618878722203784,
+   "trades": 1,
+   "win_rate": 1.0,
+   "average_trade": 0.07842286338727322,
+   "average_win": 0.07842286338727322,
+   "average_loss": null,
+   "profit_factor": null,
+   "average_days_held": 505.0,
+   "time_in_market": 1.0
+  }
+ },
+ "locked_pass": true,
+ "passed": true
+}

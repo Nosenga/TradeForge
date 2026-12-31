@@ -1,0 +1,112 @@
+{
+ "lessons": [
+  {
+   "id": "ai_ee2db9957b76",
+   "title": "Liquidity Sweep Reversal Findings on NQ",
+   "idea": "The rule sells after a price sweep above a recent high and buys after a sweep below a recent low, but it has a low win rate and modest profit per trade. Night\u2011time signals performed best, while the lack of a profit target leads to long holding periods.",
+   "use": "On a demo, record sweep\u2011reversal signals that occur between 16:01\u201103:00 New York time and test tighter stops (e.g., 2\u2011tick) and a modest profit target (e.g., 4 points). Compare win rate and average profit to the backtest numbers.",
+   "careful": "The low win rate and profit factor near 1 mean the edge is weak; results may differ on gold, silver, Bitcoin or USDJPY.",
+   "points": [
+    {
+     "text": "In this test only about 22% of the trades won.",
+     "quote": "Win rate: 21.7% (95% range 20.3% to 23.1%), against 20.9% in-sample."
+    },
+    {
+     "text": "Night\u2011hour trades earned the most profit per trade.",
+     "quote": "Night, 16:01-03:00 574 +$38.52 1.27"
+    },
+    {
+     "text": "Typical stop is 6.75 points and entry is 6.25 points from the extreme.",
+     "quote": "Risk: a median stop of 6.75 points (13.4% of the ADR); the median entry was 6.25 points from the sweep's extreme."
+    },
+    {
+     "text": "Trades stay open for a median of 81 minutes, sometimes many hours.",
+     "quote": "Median hold 81 minutes, mean 9.7 hours."
+    },
+    {
+     "text": "The system has no profit target, so positions are kept until stopped or reversed.",
+     "quote": "No target and no time or session exit; a trade is held through nights and weekends until it is stopped or reversed."
+    }
+   ],
+   "check": {
+    "ask": "Which time segment gave the highest per\u2011trade profit?",
+    "options": [
+     "Night",
+     "London",
+     "New York"
+    ],
+    "answer": 0,
+    "because": "Night\u2011hour trades showed +$38.52 per trade, the best figure in the table."
+   },
+   "topic": "candle_range",
+   "url": "https://ripbacktest.com/posts/liquidity-sweep-reversal-strategy-nq",
+   "site": "ripbacktest.com",
+   "page": "Liquidity Sweep Reversal Strategy: NQ Backtest 2010-2019",
+   "at": "2026-12-31T17:21+00:00",
+   "hidden": false
+  }
+ ],
+ "tried": [
+  "ecdeb74b388119b7",
+  "608e12ca473a06e7",
+  "b0c5f0814bbe6050",
+  "5efe646d20227be0",
+  "61b477164048af4c",
+  "bef748f135beab18",
+  "914f2f73c3ed3067",
+  "cf9915fda6b28b79",
+  "8fbfa88b04258491"
+ ],
+ "note": "Read 8 pages again as a teacher and kept 1 new lesson",
+ "last": "2026-12-31T17:27+00:00",
+ "refused": [
+  {
+   "at": "2026-12-31T17:27+00:00",
+   "title": "AurumEdgePro | Buy Trading Robot (Expert Advisor) for MetaTrader 5",
+   "url": "https://mql5.com/en/market/product/167001",
+   "why": "not worth a lesson: The article is a product page for an automated trading robot, which is excluded from lessons."
+  },
+  {
+   "at": "2026-12-31T17:25+00:00",
+   "title": "Backtesting Examples for Traders | Trade Ideas Learning Center",
+   "url": "https://www.trade-ideas.com/learning-center/backtesting-strategy-development/backtesting-examples-for-traders",
+   "why": "it reads like an advert"
+  },
+  {
+   "at": "2026-12-31T17:24+00:00",
+   "title": "London Breakout Strategy: Backtest Results With Costs (8 Markets)",
+   "url": "https://fxbacktest.app/london-breakout-strategy",
+   "why": "it says 08:00 without the time zone"
+  },
+  {
+   "at": "2026-12-31T17:22+00:00",
+   "title": "Intraday Trend-Following Strategy",
+   "url": "https://x.com/QuantifiedStrat/article/2025936767627522402",
+   "why": "skipped: the site doesn't allow automatic reading"
+  },
+  {
+   "at": "2026-12-31T17:22+00:00",
+   "title": "London Breakout Backtest on Forex and Gold, 2020\u20132025 | BacktestingMax",
+   "url": "https://www.backtestingmax.com/backtests/london-breakout",
+   "why": "fewer than 3 points rest on a real sentence of the page"
+  },
+  {
+   "at": "2026-12-31T17:19+00:00",
+   "title": "Systematic Intraday Trend-Following Strategy",
+   "url": "https://quantifiedstrategies.substack.com/p/systematic-intraday-trend-following",
+   "why": "it uses numbers that aren't on the page: 100"
+  },
+  {
+   "at": "2026-12-31T17:17+00:00",
+   "title": "Fading the pre-New-York range \u2014 US100, New York session",
+   "url": "https://anas1412.github.io/orb-mt5/nqfade.html",
+   "why": "the second check found a mistake: Lesson omits essential rules: only trade on Mon,Tue,Thu,Fri (Wednesday excluded) and only one trade per day (first signal only). These missing filters could lead to losses."
+  },
+  {
+   "at": "2026-12-31T17:16+00:00",
+   "title": "Mean Reversion Crypto Strategy: 1,122 Trades Tested | Mubite",
+   "url": "https://mubite.com/en/crypto-reports/mean-reversion-strategy",
+   "why": "it copies the page instead of explaining it"
+  }
+ ]
+}

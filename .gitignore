@@ -48,3 +48,18 @@ news_cache.json
 
 # Forge Hub pause state
 hub_state.json
+
+# Strategy lab: price files stay on this PC
+Lab/data/
+Lab/finder.json
+Lab/auto.json
+
+# ALPHA system: price files and logs stay on this PC
+Alpha/data/*
+Alpha/logs/*
+!Alpha/data/.gitkeep
+!Alpha/logs/
+!Alpha/logs/.gitkeep
+
+# The file that pauses the ALPHA bot
+Alpha/PAUSE*

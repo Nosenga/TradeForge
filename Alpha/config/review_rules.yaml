@@ -1,0 +1,13 @@
+# When a sleeve gets a second look. The reviews read this, and only I change it.
+# Out: it crossed its kill line (kill_rules.yaml). The bot does that by itself.
+# Review: it isn't in the newest quarterly re-pick, or it trades far more or less often than in its tests.
+#   Claude then proposes a swap from the bench, and nothing changes before I say yes.
+# Watch: it's far on its way to its kill line, or it has too few live trades to say anything.
+# Never: a sleeve doesn't come out because of one bad week or month.
+trades:
+  after_months: 3   # live for at least this long
+  least: 0.5        # times as many trades a year as in its tests
+  most: 2.0
+watch:
+  share_of_line: 0.5
+  fewer_trades_than: 5

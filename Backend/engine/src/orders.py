@@ -152,7 +152,7 @@ class OrderManager:
     @staticmethod
     def get_orders(user_id: int, status: str = None) -> List[dict]:
         """Get orders for a user."""
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 query = "SELECT * FROM orders WHERE user_id = %s"
@@ -191,14 +191,19 @@ class OrderManager:
         """Place a market or limit order."""
         lot_size = float(lot_size)
 
-        # Get current price
-        from market_data import get_or_fetch_market_data
-        data = get_or_fetch_market_data(symbol, "1h", 1)
-        if not data:
-            print(f"❌ Could not get price for {symbol}")
-            return None
-
-        current_price = float(data[0]['close'])
+        # Fill price: live MT5 quote when MT5 is the data source (BUY at ask,
+        # SELL at bid); otherwise the last closed 1h candle, which can be an hour old.
+        import market_data
+        live = getattr(market_data, "live_quote", None)
+        quote = live(symbol) if live else None
+        if quote:
+            current_price = float(quote["ask"] if action.upper() == "BUY" else quote["bid"])
+        else:
+            data = market_data.get_or_fetch_market_data(symbol, "1h", 1)
+            if not data:
+                print(f"❌ Could not get price for {symbol}")
+                return None
+            current_price = float(data[0]['close'])
         entry_price = current_price if order_type == "MARKET" else None
 
         # Create order
@@ -300,7 +305,7 @@ class OrderManager:
 
     @staticmethod
     def get_positions(user_id: int) -> List[dict]:
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 cur.execute("SELECT * FROM positions WHERE user_id = %s AND status = 'OPEN' ORDER BY open_time DESC", (user_id,))
@@ -360,8 +365,14 @@ class OrderManager:
                     print(exc)
                     conn.rollback()
                     return False
-                cur.execute("UPDATE positions SET status='CLOSED', close_time=NOW(), current_price=%s, pnl=%s WHERE position_id=%s",
+                # only an OPEN position can close: two closers (monitor, bot, button)
+                # can't both book the same P&L into the balance
+                cur.execute("UPDATE positions SET status='CLOSED', close_time=NOW(), current_price=%s, pnl=%s "
+                            "WHERE position_id=%s AND status='OPEN'",
                             (exit_price, pnl, position_id))
+                if getattr(cur, "rowcount", 1) == 0:
+                    conn.rollback()
+                    return False
                 conn.commit()
             finally:
                 cur.close()

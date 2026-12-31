@@ -14,7 +14,7 @@ class PaperAccountManager:
 
     @staticmethod
     def get_or_create(user_id: int) -> dict:
-        with db_connection() as conn:
+        with db_connection(read_only=True) as conn:
             cur = conn.cursor()
             try:
                 cur.execute("""
@@ -27,7 +27,12 @@ class PaperAccountManager:
                 row = cur.fetchone()
                 if row:
                     return PaperAccountManager._row_to_dict(row)
+            finally:
+                cur.close()
 
+        with db_connection() as conn:
+            cur = conn.cursor()
+            try:
                 account_number = f"PAPER-{uuid.uuid4().hex[:8].upper()}"
                 cur.execute("""
                     INSERT INTO paper_accounts (user_id, account_number)

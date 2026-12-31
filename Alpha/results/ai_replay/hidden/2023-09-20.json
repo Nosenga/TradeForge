@@ -1,0 +1,13 @@
+{
+ "statement": "2023-09-20",
+ "pass": "hidden",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "The only substantive change from the previous statement is that the rate was maintained rather than raised, with otherwise identical language on a sound banking system, tighter credit and possible further firming, which gives no clear cause to move the core away from USA100.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"The only substantive change from the previous statement is that the rate was maintained rather than raised, with otherwise identical language on a sound banking system, tighter credit and possible further firming, which gives no clear cause to move the core away from USA100.\"}",
+ "packet_hash": "823d9dfa519126f5bf7be94588a1075df6d593adad54aef16939533af8d28d8f",
+ "saved_at": "2026-12-23T19:18:53+00:00"
+}

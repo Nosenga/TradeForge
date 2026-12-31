@@ -1,0 +1,13 @@
+{
+ "statement": "2023-12-13",
+ "pass": "dated",
+ "model": "Claude Sonnet 5.6",
+ "action": "hold",
+ "days": 0,
+ "reason": "With the rate unchanged and the new wording \"any additional policy firming\" softening the previous statement's tightening bias, the statements give no reason to move the core away from USA100.",
+ "failed": false,
+ "asked_again": false,
+ "reply": "{\"action\": \"hold\", \"days\": 0, \"reason\": \"With the rate unchanged and the new wording \\\"any additional policy firming\\\" softening the previous statement's tightening bias, the statements give no reason to move the core away from USA100.\"}",
+ "packet_hash": "190712e8ad82bb698b452702b71b44e2a9583f62b61733c0055f82f8eee7a26b",
+ "saved_at": "2026-12-23T19:18:21+00:00"
+}

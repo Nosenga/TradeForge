@@ -5,6 +5,7 @@ Fetches market news from Finnhub.
 
 import os
 import re
+import time
 import requests
 from dotenv import load_dotenv
 from typing import List
@@ -13,6 +14,10 @@ load_dotenv()
 
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 FINNHUB_BASE_URL = "https://finnhub.io/api/v1"
+
+
+KEEP = 300                          # seconds; the page asks every 30 s, news doesn't change that fast
+_kept = {}
 
 
 class MarketNews:
@@ -25,6 +30,10 @@ class MarketNews:
             print("⚠️  FINNHUB_API_KEY not set")
             return []
         
+        at, kept = _kept.get((category, limit), (float("-inf"), []))
+        if time.monotonic() - at < KEEP:
+            return [dict(x) for x in kept]
+
         try:
             url = f"{FINNHUB_BASE_URL}/news"
             params = {
@@ -36,7 +45,8 @@ class MarketNews:
             
             if response.status_code != 200:
                 print(f"❌ Finnhub error: {response.status_code}")
-                return []
+                _kept[category, limit] = time.monotonic() - KEEP + 60, kept        # keep the old news, try again in a minute
+                return [dict(x) for x in kept]
             
             data = response.json()
             
@@ -57,11 +67,13 @@ class MarketNews:
                     "category": entry.get("category", ""),
                 })
             
-            return news
+            _kept[category, limit] = time.monotonic(), news
+            return [dict(x) for x in news]
         
         except Exception as e:
-            print(f"❌ Error fetching news: {e}")
-            return []
+            print(f"❌ Error fetching news: {type(e).__name__}")           # the full message holds the address with the key
+            _kept[category, limit] = time.monotonic() - KEEP + 60, kept
+            return [dict(x) for x in kept]
     
     # ✅ Public methods
     @staticmethod
