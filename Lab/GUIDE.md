@@ -51,7 +51,7 @@ Switch layers on and off above the chart. Your choice is remembered.
 - **Market lean:** describes the market, it doesn't predict. On old prices it was right 47 to 52% of the time, a coin flip.
 - **Past setups:** the last finished 4-hour Candle Range setups, losses included.
 - The old chart with bot trades and RSI is under Classic, Bot chart.
-- **Drawing tools:** trend line, horizontal line, zone, Fibonacci and a buy or sell position with stop, target and R. Click a drawing to move, colour or delete it. The magnet snaps to candle prices, Ctrl+Z undoes. Drawings are kept per market in this browser only, and they never place a trade.
+- **Drawing tools:** trend line, path (click point after point, click the last one again to finish), parallel channel, horizontal line and ray, vertical line, rectangle, Fibonacci, ruler, text note, and a buy or sell position with stop, target and R. Rectangles and channels have an optional middle line: click the drawing and tick **Middle line**. Click a drawing to move, colour or delete it. The magnet snaps to candle prices, Ctrl+Z undoes. Drawings are kept per market in this browser only, and they never place a trade.
 - **Full screen:** the button beside the timeframes. Esc closes it.
 
 ## If it feels slow

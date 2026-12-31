@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Magnet, Minus, MousePointer2, RectangleHorizontal, Slash, Tally4, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Magnet, Minus, MousePointer2, MoveRight, Rows2, Ruler, SeparatorVertical, StickyNote, RectangleHorizontal, Slash, Tally4, Trash2, TrendingUp, Undo2 } from 'lucide-react';
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, Logical, Time } from 'lightweight-charts';
 import { quote } from '../desk/shared';
-import { FIB, isTrade, load, moved, reward, save, toIndex, toTime, type Drawing, type Kind, type Point } from './drawing';
+import { FIB, isTrade, load, moved, reward, save, span, toIndex, toTime, type Drawing, type Kind, type Point } from './drawing';
 
 type Candle = [number, number, number, number, number];
 const UP = '#00e676', DOWN = '#ff3d57';
 const COLORS = ['#60a5fa', '#e879f9', '#fbbf24', '#00e676', '#ff3d57', '#ffffff'];
-const COLOR: Record<Kind, string> = { trend: COLORS[0], level: COLORS[1], zone: COLORS[0], fib: '#fb923c', buy: UP, sell: DOWN };
+const COLOR: Record<Kind, string> = { trend: COLORS[0], path: COLORS[2], channel: COLORS[0], ray: COLORS[1], vertical: '#94a3b8', ruler: '#22d3ee', note: COLORS[2], level: COLORS[1], zone: COLORS[0], fib: '#fb923c', buy: UP, sell: DOWN };
 const TOOLS: { kind: Kind; name: string; icon: React.ElementType; how: string }[] = [
   { kind: 'trend', name: 'Trend line', icon: Slash, how: 'Click where the line starts, then where it ends.' },
+  { kind: 'path', name: 'Path', icon: TrendingUp, how: 'Click point after point. Click the last point again to finish.' },
+  { kind: 'channel', name: 'Parallel channel', icon: Rows2, how: 'Click where the line starts and ends, then how wide the channel is.' },
   { kind: 'level', name: 'Horizontal line', icon: Minus, how: 'Click the price for the line.' },
-  { kind: 'zone', name: 'Zone', icon: RectangleHorizontal, how: 'Click one corner of the zone, then the opposite one.' },
+  { kind: 'ray', name: 'Horizontal ray', icon: MoveRight, how: 'Click where the line starts. It runs on to the right.' },
+  { kind: 'vertical', name: 'Vertical line', icon: SeparatorVertical, how: 'Click the moment for the line.' },
+  { kind: 'zone', name: 'Rectangle', icon: RectangleHorizontal, how: 'Click one corner, then the opposite one.' },
   { kind: 'fib', name: 'Fibonacci', icon: Tally4, how: 'Click where the move started, then where it ended.' },
+  { kind: 'ruler', name: 'Ruler', icon: Ruler, how: 'Click two points to measure the distance, percent, candles and time.' },
+  { kind: 'note', name: 'Text note', icon: StickyNote, how: 'Click where the note goes, then type it.' },
   { kind: 'buy', name: 'Buy position', icon: ArrowUpRight, how: 'Click your entry price. Then drag the stop and the target.' },
   { kind: 'sell', name: 'Sell position', icon: ArrowDownRight, how: 'Click your entry price. Then drag the stop and the target.' },
 ];
@@ -51,7 +57,8 @@ export const DrawingBar: React.FC<{ store: Store; ready: boolean }> = ({ store, 
   const { tool, choose, list, visible, picked } = store;
   const chosen = list.find((d) => d.id === picked);
   const button = (on: boolean) => `h-8 min-w-[2rem] px-2 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${on ? 'bg-trade-blue/20 text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-trade-elevated'}`;
-  const color = (c: string) => chosen && store.put(list.map((d) => (d.id === chosen.id ? { ...d, color: c } : d)), list);
+  const change = (what: Partial<Drawing>) => chosen && store.put(list.map((d) => (d.id === chosen.id ? { ...d, ...what } : d)), list);
+  const middle = (on: boolean) => { change({ middle: on }); localStorage.setItem('tf-middle', on ? 'on' : 'off'); };      // new rectangles start the same way
   return (
     <div className="mt-3 pt-3 border-t border-trade-border">
       <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Drawing tools">
@@ -68,10 +75,13 @@ export const DrawingBar: React.FC<{ store: Store; ready: boolean }> = ({ store, 
         <button type="button" title="Delete every drawing on this market" aria-label="Delete all drawings" disabled={!list.length} className={button(false)} onClick={() => { store.put([], list); store.setPicked(null); }}><Trash2 className="w-4 h-4" /><span>All</span></button>
       </div>
       <div className="min-h-[1.75rem] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
-        {tool ? <span className="text-text-primary">{TOOLS.find((x) => x.kind === tool)!.how} Esc stops.</span>
+        {tool ? <><span className="text-text-primary">{TOOLS.find((x) => x.kind === tool)!.how}{tool !== 'path' && ' Esc stops.'}</span>{tool === 'path' && <button type="button" className="text-trade-blue font-semibold p-1" onClick={() => choose(null)}>Done</button>}</>
           : chosen ? (<>
             <span className="text-text-primary">{NAME[chosen.kind]}</span>
-            {!isTrade(chosen.kind) && <span className="flex gap-1.5">{COLORS.map((c, i) => <button key={c} type="button" aria-label={`Colour ${i + 1}`} onClick={() => color(c)} className="w-4 h-4 rounded-full border-2" style={{ background: c, borderColor: (chosen.color ?? COLOR[chosen.kind]) === c ? '#fff' : 'transparent', boxShadow: '0 0 0 1px #1f1f2e' }} />)}</span>}
+            {!isTrade(chosen.kind) && <span className="flex gap-1.5">{COLORS.map((c, i) => <button key={c} type="button" aria-label={`Colour ${i + 1}`} onClick={() => change({ color: c })} className="w-4 h-4 rounded-full border-2" style={{ background: c, borderColor: (chosen.color ?? COLOR[chosen.kind]) === c ? '#fff' : 'transparent', boxShadow: '0 0 0 1px #1f1f2e' }} />)}</span>}
+            {chosen.kind === 'note' && <input key={chosen.id} autoFocus maxLength={120} placeholder="Type your note" aria-label="Note" value={chosen.text ?? ''} className="input !w-64 !py-1 !text-xs"
+              onChange={(e) => store.put(list.map((d) => (d.id === chosen.id ? { ...d, text: e.target.value } : d)))} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') store.setPicked(null); }} />}
+            {(chosen.kind === 'zone' || chosen.kind === 'channel') && <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!chosen.middle} onChange={(e) => middle(e.target.checked)} />Middle line</label>}
             {isTrade(chosen.kind) && <span className="font-mono">Entry {quote(store.symbol, chosen.a.p)} · Stop {quote(store.symbol, chosen.stop!)} · Target {quote(store.symbol, chosen.target!)} · {reward(chosen)?.toFixed(1)}R</span>}
             <button type="button" className="flex items-center gap-1 text-trade-red font-semibold" onClick={() => store.remove(chosen.id)}><Trash2 className="w-3.5 h-3.5" />Delete</button>
           </>) : <span>{!visible && list.length ? 'Your drawings are hidden.' : list.length ? 'Click a drawing to move, colour or delete it.' : 'Pick a tool to draw. Drawings stay with this market, on every timeframe.'}</span>}
@@ -90,6 +100,7 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
   const [draft, setDraft] = useState<Drawing | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const pressed = useRef<{ x: number; y: number } | null>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);                             // where a path's newest point was clicked
   const step = minutes * 60;
   const times = useMemo(() => candles.map((c) => c[0]), [candles]);
 
@@ -127,13 +138,30 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
     return { t: toTime(times, step, i), p: p ?? 0 };
   };
 
+  /** How far a channel's second line lies from its first when it goes through this spot. */
+  const gap = (d: Drawing, x: number, y: number) => {
+    const x1 = X(d.a.t), x2 = X(d.b.t), along = x1 === x2 ? 0 : (x - x1) / (x2 - x1);
+    return (series.coordinateToPrice(y) as number) - (d.a.p + along * (d.b.p - d.a.p));
+  };
+  const second = (d: Drawing, x: number, y: number) => {                // a channel asks for a third click
+    if (d.kind !== 'channel') finish({ ...d, b: point(x, y) });
+    else if (d.gap === undefined) setDraft({ ...d, b: point(x, y), gap: 0 });
+    else finish({ ...d, gap: gap(d, x, y) });
+  };
   const finish = (d: Drawing) => { put([...list, d], list); setDraft(null); choose(null); setPicked(d.id); };
   const down = (e: React.PointerEvent) => {
     if (!tool || e.button) return;
     e.preventDefault();
     const { x, y } = place(e), at = point(x, y), id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    if (draft) { finish({ ...draft, b: at }); return; }
-    if (tool === 'level') { finish({ id, kind: tool, a: at, b: at }); return; }
+    if (tool === 'path') {
+      const again = last.current && Math.hypot(x - last.current.x, y - last.current.y) <= 8;
+      if (draft && again) { if (draft.via?.length) choose(null); return; }                            // the last point once more: done
+      last.current = { x, y };
+      setDraft(draft ? { ...draft, via: [...draft.via!, at], b: at } : { id, kind: tool, a: at, b: at, via: [] });
+      return;
+    }
+    if (draft) { second(draft, x, y); return; }
+    if (tool === 'level' || tool === 'ray' || tool === 'vertical' || tool === 'note') { finish({ id, kind: tool, a: at, b: at }); return; }
     if (isTrade(tool)) {                                              // a stop an eighth of the screen away and a target at 2R, ready to drag
       const side = tool === 'buy' ? 1 : -1, risk = Math.abs((series.coordinateToPrice(0) as number) - (series.coordinateToPrice(size.h) as number)) / 8;
       const end = toTime(times, step, Math.round(index(x)) + Math.max(8, Math.round((index(size.w) - index(0)) / 6)));
@@ -142,15 +170,15 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
     }
     pressed.current = { x, y };
     svg.current!.setPointerCapture(e.pointerId);
-    setDraft({ id, kind: tool, a: at, b: at });
+    setDraft({ id, kind: tool, a: at, b: at, ...((tool === 'zone' || tool === 'channel') && localStorage.getItem('tf-middle') === 'on' ? { middle: true } : {}) });
   };
   const move = (e: React.PointerEvent) => {
     const { x, y } = place(e);
-    if (draft) { setDraft({ ...draft, b: point(x, y) }); return; }
+    if (draft) { setDraft(draft.gap === undefined ? { ...draft, b: point(x, y) } : { ...draft, gap: gap(draft, x, y) }); return; }
     if (!drag) return;
     const to = point(x, y), by = Math.round(index(x)) - drag.at;
     const p = (series.coordinateToPrice(y) as number) - drag.from.p;
-    const next = moved(drag.start, drag.part, to, { p, shift: (t) => toTime(times, step, toIndex(times, step, t) + by) });
+    const next = drag.part === 'gap' ? { ...drag.start, gap: gap(drag.start, x, y) } : moved(drag.start, drag.part, to, { p, shift: (t) => toTime(times, step, toIndex(times, step, t) + by) });
     if (!drag.changed) setDrag({ ...drag, changed: true });
     put(list.map((d) => (d.id === drag.id ? next : d)), drag.changed ? undefined : drag.before);
   };
@@ -158,7 +186,7 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
     if (draft && pressed.current) {
       const { x, y } = place(e), far = Math.hypot(x - pressed.current.x, y - pressed.current.y);
       pressed.current = null;
-      if (far > 8) finish({ ...draft, b: point(x, y) });              // drawn in one drag; a short press waits for the second click
+      if (far > 8) second(draft, x, y);              // drawn in one drag; a short press waits for the second click
     }
     setDrag(null);
   };
@@ -171,11 +199,17 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
     setDrag({ id: d.id, part, from: { t: 0, p: series.coordinateToPrice(y) as number }, at: Math.round(index(x)), start: d, before: list, changed: false });
   };
 
-  useEffect(() => { if (!tool) { setDraft(null); pressed.current = null; } }, [tool]);
+  // Esc, Done, another tool or the last point again all end a path. What was clicked so far stays, the piece that follows the mouse doesn't.
+  useEffect(() => {
+    if (draft && draft.kind !== tool && draft.via?.length) { const d = { ...draft, via: draft.via.slice(0, -1), b: draft.via[draft.via.length - 1] }; put([...list, d], list); if (!tool) setPicked(d.id); }
+    if (draft?.kind !== tool) setDraft(null);
+    pressed.current = null; last.current = null;
+  }, [tool]);                                                                // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDraft(null); }, [symbol]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input:not([type=checkbox]), select, textarea')) return;
-      if (e.key === 'Escape') { choose(null); setDraft(null); }
+      if (e.key === 'Escape' || (e.key === 'Enter' && tool === 'path')) { e.preventDefault(); choose(null); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(picked); }
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     };
@@ -204,8 +238,36 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
       <g key={part}><circle cx={x} cy={y} r={5} fill="#0b0b0c" stroke={c} strokeWidth={2} /><circle cx={x} cy={y} r={14} fill="transparent" onPointerDown={grab(d, part)} style={{ pointerEvents: live ? 'auto' : 'none', cursor, touchAction: 'none' }} /></g>);
     if (d.kind === 'level') return <g key={d.id}>{line(0, y1, w, y1)}{text(w - 6, y1 - 6, quote(symbol, d.a.p), c, true)}{on && dot('a', w / 2, y1, 'ns-resize')}</g>;
     if (d.kind === 'trend') return <g key={d.id}>{line(x1, y1, x2, y2)}{on && <>{dot('a', x1, y1)}{dot('b', x2, y2)}</>}</g>;
+    if (d.kind === 'ray') return <g key={d.id}>{line(x1, y1, Math.max(w, x1), y1)}{text(w - 6, y1 - 6, quote(symbol, d.a.p), c, true)}{on && dot('a', x1, y1)}</g>;
+    if (d.kind === 'vertical') return <g key={d.id}>{line(x1, 0, x1, h, 'v', '6 4')}{text(x1 + 6, h - 8, new Date(d.a.t * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), c)}{on && dot('a', x1, h / 2, 'ew-resize')}</g>;
+    if (d.kind === 'note') {
+      const words = d.text || 'Note', wide = words.length * 7.3 + 16;
+      return <g key={d.id}><rect x={x1} y={y1 - 13} width={wide} height={26} rx={6} fill="#14141c" stroke={c} strokeWidth={on ? 2 : 1} {...hold} /><text x={x1 + 8} y={y1 + 4} fill={c} fontSize="12" fontFamily="'JetBrains Mono', monospace" pointerEvents="none">{words}</text></g>;
+    }
+    if (d.kind === 'channel') {
+      const g = d.gap ?? 0, ya = Y(d.a.p + g), yb = Y(d.b.p + g), my = [Y(d.a.p + g / 2), Y(d.b.p + g / 2)];
+      return <g key={d.id}><polygon points={`${x1},${y1} ${x2},${y2} ${x2},${yb} ${x1},${ya}`} fill={c} fillOpacity={0.1} {...hold} />{line(x1, y1, x2, y2, 1)}{line(x1, ya, x2, yb, 2)}
+        {d.middle && <line x1={x1} y1={my[0]} x2={x2} y2={my[1]} stroke={c} strokeWidth={1.5} strokeDasharray="5 4" pointerEvents="none" />}
+        {on && <>{dot('a', x1, y1)}{dot('b', x2, y2)}{dot('gap', (x1 + x2) / 2, (ya + yb) / 2, 'ns-resize')}</>}</g>;
+    }
+    if (d.kind === 'ruler') {
+      const by = d.b.p - d.a.p, tone = by >= 0 ? UP : DOWN, bars = Math.round(toIndex(times, step, d.b.t) - toIndex(times, step, d.a.t)), sign = by >= 0 ? '+' : '-', mx = (x1 + x2) / 2, my = (y1 + y2) / 2, edge = Math.min(Math.max(mx, 85), w - 85), low = by >= 0 ? Math.max(30, y2 - 22) : Math.min(h - 24, y2 + 18);
+      return <g key={d.id}><rect x={left} y={Math.min(y1, y2)} width={right - left} height={Math.abs(y2 - y1)} fill={tone} fillOpacity={0.12} stroke={tone} strokeOpacity={on ? 0.9 : 0.4} {...hold} />
+        {line(mx, y1, mx, y2, 1)}{line(x1, my, x2, my, 2)}
+        <g textAnchor="middle" fontSize="11" fontFamily="'JetBrains Mono', monospace" pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#0b0b0c', strokeWidth: 3 }}>
+          <text x={edge} y={low} fill={tone}>{sign}{quote(symbol, Math.abs(by))} ({sign}{Math.abs(by / d.a.p * 100).toFixed(2)}%)</text><text x={edge} y={low + 14} fill="#e5e7eb">{Math.abs(bars)} candles, {span(d.b.t - d.a.t)}</text></g>
+        {on && <>{dot('a', x1, y1)}{dot('b', x2, y2)}</>}</g>;
+    }
+    if (d.kind === 'path') {
+      const at = [d.a, ...(d.via ?? []), d.b].map((q) => [X(q.t), Y(q.p)]), [ex, ey] = at[at.length - 1];
+      const from = [...at].reverse().find(([x, y]) => Math.hypot(ex - x, ey - y) > 1), turn = from ? Math.atan2(ey - from[1], ex - from[0]) * 180 / Math.PI : 0;
+      return <g key={d.id}>{at.slice(1).map(([x, y], i) => line(at[i][0], at[i][1], x, y, i))}
+        {from && <path d="M2 0L-11 -6.5L-11 6.5Z" fill={c} transform={`translate(${ex} ${ey}) rotate(${turn})`} />}
+        {on && at.map(([x, y], i) => dot(i === 0 ? 'a' : i === at.length - 1 ? 'b' : `via${i - 1}`, x, y))}</g>;
+    }
     if (d.kind === 'zone') return (
       <g key={d.id}><rect x={left} y={Math.min(y1, y2)} width={right - left} height={Math.abs(y2 - y1)} fill={c} fillOpacity={0.14} stroke={c} strokeWidth={on ? 2 : 1} {...hold} />
+        {d.middle && <><line x1={left} x2={right} y1={Y((d.a.p + d.b.p) / 2)} y2={Y((d.a.p + d.b.p) / 2)} stroke={c} strokeWidth={1.5} strokeDasharray="5 4" pointerEvents="none" />{right - left > 70 && text(left + 5, Y((d.a.p + d.b.p) / 2) - 4, quote(symbol, (d.a.p + d.b.p) / 2), c)}</>}
         {on && <>{dot('a', x1, y1)}{dot('b', x2, y2)}</>}</g>);
     if (d.kind === 'fib') return (
       <g key={d.id}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeOpacity={0.5} strokeDasharray="4 4" />

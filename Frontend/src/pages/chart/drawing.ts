@@ -1,17 +1,18 @@
 // The drawing tools without the screen: shapes, how they are kept, and where a moment sits between the candles.
 
-export type Kind = 'trend' | 'level' | 'zone' | 'fib' | 'buy' | 'sell';
+export type Kind = 'trend' | 'path' | 'channel' | 'level' | 'ray' | 'vertical' | 'ruler' | 'note' | 'zone' | 'fib' | 'buy' | 'sell';
 export interface Point { t: number; p: number }                       // UTC seconds and price, so a drawing fits every timeframe
-export interface Drawing { id: string; kind: Kind; a: Point; b: Point; stop?: number; target?: number; color?: string }
+export interface Drawing { id: string; kind: Kind; a: Point; b: Point; stop?: number; target?: number; color?: string; via?: Point[]; middle?: boolean; gap?: number; text?: string }
+// via: a path's points between a and b. gap: how far a channel's second line is from the first, in price.
 
 export const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const isTrade = (k: Kind) => k === 'buy' || k === 'sell';
 
 const KEY = 'tf-drawings', MOST = 200;
-const KINDS: Kind[] = ['trend', 'level', 'zone', 'fib', 'buy', 'sell'];
+const KINDS: Kind[] = ['trend', 'path', 'channel', 'level', 'ray', 'vertical', 'ruler', 'note', 'zone', 'fib', 'buy', 'sell'];
 const number = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
 const point = (x: any) => !!x && number(x.t) && number(x.p);
-const good = (d: any): d is Drawing => !!d && typeof d.id === 'string' && KINDS.includes(d.kind) && point(d.a) && point(d.b) && (!isTrade(d.kind) || (number(d.stop) && number(d.target)));
+const good = (d: any): d is Drawing => !!d && typeof d.id === 'string' && KINDS.includes(d.kind) && point(d.a) && point(d.b) && (d.via === undefined || (Array.isArray(d.via) && d.via.every(point))) && (d.kind !== 'channel' || number(d.gap)) && (d.text === undefined || typeof d.text === 'string') && (!isTrade(d.kind) || (number(d.stop) && number(d.target)));
 
 const all = (): Record<string, unknown> => {
   try { const x = JSON.parse(localStorage.getItem(KEY) || '{}'); return x && typeof x === 'object' ? x : {}; } catch { return {}; }
@@ -41,6 +42,12 @@ export const toTime = (times: number[], step: number, i: number) => {
   return times[k] + (i - k) * (times[k + 1] - times[k]);
 };
 
+/** A length of time in words: 3d 4h, 2h 15m, 45m. */
+export const span = (seconds: number) => {
+  const m = Math.round(Math.abs(seconds) / 60), d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24, r = m % 60;
+  return [d && `${d}d`, h && `${h}h`, !d && r && `${r}m`].filter(Boolean).join(' ') || '0m';
+};
+
 /** Reward divided by risk. A stop on the wrong side of the entry gives null. */
 export const reward = (d: Drawing) => {
   const side = d.kind === 'buy' ? 1 : -1, risk = side * (d.a.p - d.stop!), gain = side * (d.target! - d.a.p);
@@ -51,8 +58,9 @@ export const reward = (d: Drawing) => {
 export const moved = (d: Drawing, part: string, to: Point, by: { p: number; shift: (t: number) => number }): Drawing => {
   if (part === 'all') {
     const go = (x: Point) => ({ t: by.shift(x.t), p: x.p + by.p });
-    return { ...d, a: go(d.a), b: go(d.b), ...(isTrade(d.kind) ? { stop: d.stop! + by.p, target: d.target! + by.p } : {}) };
+    return { ...d, a: go(d.a), b: go(d.b), ...(d.via ? { via: d.via.map(go) } : {}), ...(isTrade(d.kind) ? { stop: d.stop! + by.p, target: d.target! + by.p } : {}) };
   }
+  if (part.startsWith('via')) return { ...d, via: d.via?.map((x, i) => (i === Number(part.slice(3)) ? to : x)) };
   if (!isTrade(d.kind)) return { ...d, [part]: to };
   const side = d.kind === 'buy' ? 1 : -1;
   if (part === 'stop') return side * (d.a.p - to.p) > 0 ? { ...d, stop: to.p } : d;                    // the stop stays on the losing side
