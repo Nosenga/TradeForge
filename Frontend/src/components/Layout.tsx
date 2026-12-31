@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
-  LayoutDashboard, 
+  Archive, 
+  BookOpenCheck, 
   LineChart, 
   FlaskConical, 
-  Bot, 
   BookOpen, 
   Crosshair, 
-  TrendingUp, 
   LogOut, 
   Menu, 
   X 
@@ -29,16 +28,17 @@ const Layout: React.FC = () => {
   };
 
   const navItems = [
-    { path: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/desk', label: 'Day Desk', icon: Crosshair },
-    { path: '/strategies', label: 'Strategies', icon: TrendingUp },
+    { path: '/', label: 'Day Desk', icon: Crosshair },
+    { path: '/journal', label: 'Journal', icon: BookOpenCheck },
+    { path: '/lab', label: 'Strategy lab', icon: FlaskConical },
     { path: '/chart', label: 'Charts', icon: LineChart },
-    { path: '/backtest', label: 'Backtest', icon: FlaskConical },
-    { path: '/trading', label: 'Trading', icon: Bot },
     { path: '/learn', label: 'Learn', icon: BookOpen },
+    { path: '/classic', label: 'Classic', icon: Archive },
   ];
 
-  const isActive = (path: string) => location.pathname === path;
+  const classicPages = ['/classic', '/dashboard', '/strategies', '/backtest', '/trading'];
+  const isActive = (path: string) =>
+    path === '/classic' ? classicPages.includes(location.pathname) : location.pathname === path;
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 

@@ -1,0 +1,74 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bot, FlaskConical, LayoutDashboard, TrendingUp } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { desk } from '../api/client';
+
+// The first TradeForge: its pages still work, its bots only trade while the switch is on.
+interface State { on: boolean; bots: number; started: number; mt5: number }
+
+const PAGES = [
+  { path: '/dashboard', label: 'Dashboard', about: 'Paper account, orders and market overview', icon: LayoutDashboard },
+  { path: '/strategies', label: 'Strategies', about: 'The eight original strategies and their results', icon: TrendingUp },
+  { path: '/backtest', label: 'Backtest', about: 'Test one original strategy on one market', icon: FlaskConical },
+  { path: '/trading', label: 'Trading', about: 'Bots, paper orders and the MT5 panel', icon: Bot },
+];
+
+const Classic: React.FC = () => {
+  const [state, setState] = useState<State | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setState((await desk.classic()).data);
+      setError('');
+    } catch (err: any) {
+      const d = err?.response?.data?.detail;
+      setError(typeof d === 'string' ? d : 'The bot switch could not load. Is the backend running?');
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const flip = async () => {
+    if (!state) return;
+    setBusy(true);
+    try {
+      setState((await desk.setClassic(!state.on)).data);
+    } catch {
+      toast.error('The switch did not change');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">Classic</h1>
+        <p className="text-sm text-text-secondary mt-1">The first TradeForge. Everything here still works.</p>
+      </div>
+      <section className="glass p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {state ? (
+          <>
+            <div>
+              <h2 className="text-base font-bold text-text-primary">Old bots are {state.on ? 'on' : 'off'}</h2>
+              <p className="text-sm text-text-secondary mt-1">
+                {state.on ? `${state.started} of ${state.bots} bots are started and can open trades${state.mt5 ? `, ${state.mt5} of them in MT5` : ''}.`
+                  : 'Your old bots can\'t open trades. Trades that are already open are still managed.'}
+              </p>
+            </div>
+            <button className={state.on ? 'btn-primary' : 'btn-ghost'} onClick={flip} disabled={busy}>{state.on ? 'Switch the bots off' : 'Switch the bots on'}</button>
+          </>
+        ) : <p className={error ? 'text-sm text-trade-red' : 'text-sm text-text-secondary'}>{error || 'Checking the bots…'}</p>}
+      </section>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        {PAGES.map(({ path, label, about, icon: Icon }) => (
+          <Link key={path} to={path} className="glass p-5 flex items-start gap-3 hover:border-trade-blue/50 transition">
+            <Icon className="w-5 h-5 text-trade-blue mt-0.5 shrink-0" />
+            <span><span className="block font-bold text-text-primary">{label}</span><span className="block text-sm text-text-secondary mt-0.5">{about}</span></span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default Classic;

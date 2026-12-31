@@ -2,7 +2,7 @@
 
 A recipe is a function (bars, settings) -> orders. `grid` lists the settings the lab may rework; the first row is
 the published version. Every order may only use candles that closed before its entry. Nothing is downloaded and
-run: a new idea from the internet is read, rewritten here as code, then tested.
+run: a new idea from the internet is either rewritten here by hand, or turned into the fixed rule format of lab/rules.py by the finder.
 """
 import numpy as np
 import pandas as pd
@@ -221,6 +221,42 @@ def day_sweep(B, s):
     return out
 
 
+def ny_sweep(B, s):
+    """In the first 90 minutes of New York, price spikes past yesterday's or the pre-market high or low, then closes back inside."""
+    out, prev = [], None
+    for a, b in B.days:
+        k = B.at(a, b, OPEN)
+        full = b - a >= 10 * B.per_hour
+        if prev and k is not None:
+            pre = [i for i in range(a, k) if 4 * 60 <= B.m[i] < OPEN]
+            ups = [prev[0]] + ([B.h[pre].max()] if pre else [])
+            dns = [prev[1]] + ([B.l[pre].min()] if pre else [])
+            last, end = B.last_bar(a, b, CLOSE), min(k + 6, b - 1)
+            for side, levels in ((-1, ups), (1, dns)):
+                hit = None
+                for i in range(k, end):
+                    for lv in levels:
+                        spike = B.h[i] > lv >= B.h[i - 1] if side < 0 else B.l[i] < lv <= B.l[i - 1]
+                        if not spike or np.isnan(B.atr[i]):
+                            continue
+                        ref = B.l[i - 2:i].min() if side < 0 else B.h[i - 2:i].max()
+                        for j in range(i, min(end, i + 2)):               # this candle or the next one closes back
+                            c = B.c[j]
+                            if side * (c - lv) > 0 and side * (c - ref) > 0:
+                                ext = B.h[i:j + 1].max() if side < 0 else B.l[i:j + 1].min()
+                                hit = Order(j + 1, side, ext - side * 0.1 * B.atr[j], last, tp_r=s["tp"])
+                                break
+                        if hit:
+                            break
+                    if hit:
+                        break
+                if hit and hit.start < last:
+                    out.append(hit)
+        if full:
+            prev = (B.h[a:b].max(), B.l[a:b].min())
+    return out
+
+
 def _g(*rows):
     return list(rows)
 
@@ -277,8 +313,15 @@ RECIPES = {
         source="Connors & Alvarez RSI(2), moved to M15", url=None,
         grid=_g(dict(low=10, stop=2.5, tp=2, session="all"), dict(low=5, stop=2.5, tp=2, session="all"),
                 dict(low=5, stop=2.5, tp=1, session="all"), dict(low=5, stop=2.5, tp=2, session="ny"))),
+    "ny_sweep": dict(
+        fn=ny_sweep, name="New York open sweep",
+        source="ScalpForge's NAS100 setup, moved from 5 to 15-minute candles", url=None,
+        grid=_g(dict(tp=1.5), dict(tp=2), dict(tp=3), dict(tp=None))),
     "day_sweep": dict(
         fn=day_sweep, name="Failed break of yesterday's high or low",
         source="The classic candle-range / false-break idea", url=None,
         grid=_g(dict(pad=0.1, tp=2), dict(pad=0.5, tp=2), dict(pad=0.5, tp=None), dict(pad=0.5, tp=1))),
 }
+
+# The Forge family's own setups go on paper whatever the exam says, so the lab can see how they do from here on.
+SEEDLINGS = {("donchian", "XAUUSD"): ("SignalForge", 0), ("ny_sweep", "USA100"): ("ScalpForge", 0)}

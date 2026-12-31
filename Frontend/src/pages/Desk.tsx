@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Beaker, BookOpenCheck, CalendarClock, Clock, Crosshair, Newspaper, Settings2, Target } from 'lucide-react';
+import { Beaker, BookOpenCheck, CalendarClock, Clock, Crosshair, Newspaper, Search, Settings2, Target } from 'lucide-react';
 import { desk } from '../api/client';
 
 // ------------------------------------------------------------------ shapes from /api/v1/desk
@@ -22,6 +22,7 @@ interface Today {
   news: { ok: boolean; events: { title: string; currency: string; time: string }[] };
   symbols: string[]; connected: boolean; error?: string; settings: Settings; day?: Day;
   account?: { login: number; currency: string; trade_mode: string; balance: number };
+  btc_trend?: { above: boolean; close: number; average: number } | null;
   ranges?: { symbol: string; note: string | null; ranges: Range[] }[];
 }
 interface LotPlan {
@@ -47,10 +48,12 @@ interface LabTest {
   recipe: string; symbol: string; verdict: 'PASS' | 'CLOSE' | 'FAIL'; why: string[]; exam: LabStats; windows: LabStats[];
   older: (LabStats & { from: string }) | null; days_per_trade: number | null;
 }
+interface Finder { ai: string[]; note: string | null; last: string | null; log: { at: string; title: string; url: string; result: string }[] }
 interface Lab {
-  updated: string | null; exams: number; lucky_passes_expected?: number; running: boolean; failed: boolean; tests: LabTest[];
-  frozen: { recipe: string; symbol: string; status: string; verdict: string; forward: LabStats }[];
-  recipes: Record<string, { name: string; about: string; source: string; url: string | null }>;
+  updated: string | null; exams: number; pass_mark: number; running: boolean; job: 'test' | 'find' | 'read' | null; failed: boolean; tests: LabTest[];
+  frozen: { recipe: string; symbol: string; status: string; from?: string | null; weight?: number; forward: LabStats }[];
+  recipes: Record<string, { name: string; about: string; source: string; url: string | null; kind: 'built_in' | 'web' | 'mix'; missing: string[] }>;
+  finder: Finder;
 }
 
 const NAMES: Record<string, string> = { XAUUSD: 'Gold', XAGUSD: 'Silver', BTCUSD: 'Bitcoin', USA100: 'NAS100', '#BTCUSD': 'Bitcoin' };
@@ -216,7 +219,7 @@ const LotCard: React.FC<{ symbols: string[]; preset: { symbol: string; side: 'BU
   );
 };
 
-const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; onUse: (symbol: string, s: Setup) => void }> = ({ rows, onUse }) => {
+const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; btc: Today['btc_trend']; onUse: (symbol: string, s: Setup) => void }> = ({ rows, btc, onUse }) => {
   const left = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.ceil(s / 60)}m`);
   const say = (r: Range) => ({
     WAIT: 'Inside the range, nothing yet',
@@ -258,6 +261,7 @@ const RangeCard: React.FC<{ rows: NonNullable<Today['ranges']>; onUse: (symbol: 
         </table>
       </div>
       <p className="text-xs text-text-secondary mt-3">These bare rules had no edge in testing. Your order flow reading has to add it, so tag every trade in the journal.</p>
+      {btc && <p className="text-xs text-text-secondary mt-1">Bitcoin background: the last daily close is {btc.above ? 'above' : 'below'} its 50-day average ({price(btc.average)}), so the long trend points {btc.above ? 'up' : 'down'}.</p>}
     </Card>
   );
 };
@@ -333,7 +337,7 @@ const TodayTab: React.FC = () => {
       {editing && <SettingsForm settings={data.settings} onSaved={() => { setEditing(false); load(); }} />}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-5 min-w-0">
-          {data.ranges && <RangeCard rows={data.ranges} onUse={use} />}
+          {data.ranges && <RangeCard rows={data.ranges} btc={data.btc_trend} onUse={use} />}
           <div className="grid sm:grid-cols-2 gap-5">
             <Card title="Sessions" icon={Clock}>
               <ul className="space-y-2 text-sm">
@@ -457,6 +461,34 @@ const JournalTab: React.FC = () => {
 const VERDICT = { PASS: ['Passed', 'text-trade-green'], CLOSE: ['Close', 'text-trade-yellow'], FAIL: ['Failed', 'text-trade-red'] } as const;
 const PAPER: Record<string, string> = { PAPER: 'on paper', PROVEN: 'proven on paper', RETIRED: 'retired' };
 
+const FinderCard: React.FC<{ finder: Finder; job: Lab['job']; running: boolean; start: (job: () => Promise<unknown>) => Promise<boolean> }> = ({ finder, job, running, start }) => {
+  const [text, setText] = useState('');
+  const ready = finder.ai.length > 0;
+  const read = async () => { if (await start(() => desk.readStrategy(text.trim()))) setText(''); };
+  return (
+    <Card title="Strategy finder" icon={Search} right={<button className="btn-primary text-sm" onClick={() => start(desk.findStrategies)} disabled={running}>{job === 'find' ? 'Searching…' : 'Find new strategies'}</button>}>
+      <p className="text-sm text-text-secondary">Once a week it searches the web, turns what it reads into rules, tests them on your five markets and tries new combinations.</p>
+      {ready
+        ? <p className="text-sm text-text-secondary mt-2">Pages are read by {finder.ai.join(', then ')}.{finder.last && ` Last round: ${new Date(finder.last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`}</p>
+        : <p className="text-sm text-trade-yellow mt-2">It can't read pages yet. Add a free GEMINI_API_KEY or GROQ_API_KEY to Backend/engine/.env and restart TradeForge. Testing and combining work without it.</p>}
+      <div className="mt-4 flex flex-col sm:flex-row gap-3 sm:items-start">
+        <textarea className="input flex-1 min-h-[2.75rem]" rows={2} aria-label="Link or strategy text" value={text} onChange={(e) => setText(e.target.value)}
+          placeholder="Paste a link, or the rules or transcript of a video" />
+        <button className="btn-ghost shrink-0" onClick={read} disabled={running || !ready || text.trim().length < 10}>{job === 'read' ? 'Reading…' : 'Test this'}</button>
+      </div>
+      {finder.note && <p className="text-sm text-text-primary mt-4">{finder.note}</p>}
+      {finder.log.length > 0 && (
+        <details className="mt-3 text-sm"><summary className="cursor-pointer text-trade-blue font-semibold text-xs">What it read last</summary>
+          <ul className="mt-2 divide-y divide-trade-border">{finder.log.map((x, i) => (
+            <li key={x.at + i} className="py-2 min-w-0"><p className="text-text-primary break-words">{x.url.startsWith('https://') ? <a className="underline" href={x.url} target="_blank" rel="noreferrer">{x.title || x.url}</a> : x.title}</p>
+              <p className="text-xs text-text-secondary break-words">{x.result}</p></li>
+          ))}</ul>
+        </details>
+      )}
+    </Card>
+  );
+};
+
 const LabTab: React.FC = () => {
   const [data, setData] = useState<Lab | null>(null);
   const [error, setError] = useState('');
@@ -475,58 +507,64 @@ const LabTab: React.FC = () => {
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, [data?.running, load]);
-  const run = async () => {
+  const start = async (job: () => Promise<unknown>) => {
     try {
-      await desk.runLab();
+      await job();
       load();
+      return true;
     } catch (err) {
       toast.error(problem(err, 'The lab did not start'));
+      return false;
     }
   };
   if (!data) return <p className={error ? 'text-trade-red' : 'text-text-secondary'}>{error || 'Opening the lab…'}</p>;
   const count = (v: string) => data.tests.filter((t) => t.verdict === v).length;
   const first = (t: LabTest) => (t.recipe === 'candle_range' ? 0 : 1);           // main method on top, then by exam strength
   const rows = (all ? [...data.tests] : data.tests.filter((t) => t.verdict !== 'FAIL' || t.recipe === 'candle_range')).sort((a, b) => first(a) - first(b));
+  const paper = [...data.frozen].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
   return (
     <div className="space-y-5">
       {error && <p className="text-sm text-trade-red">{error}</p>}
       <section className="glass p-5 sm:p-6 flex flex-col sm:flex-row justify-between gap-4">
         <div className="max-w-2xl">
           <h2 className="text-xl font-bold">{data.tests.length === 0 ? 'Nothing tested yet' : `${count('PASS')} passed, ${count('CLOSE')} came close, ${count('FAIL')} failed`}</h2>
-          <p className="text-sm text-text-secondary mt-1">Each idea picks its settings on the older 70% of the price history, then takes one exam on the newest 30% with HFM's costs.
-            {data.lucky_passes_expected !== undefined && ` After ${data.exams} exams, about ${data.lucky_passes_expected} could pass by luck alone, so a pass goes to paper first.`}</p>
+          <p className="text-sm text-text-secondary mt-1">Settings are picked on the older 70% of the price history. The newest 30% is the exam, with HFM's costs. The more ideas are tried, the harder it is to pass: the mark is now t {data.pass_mark.toFixed(1)}. A pass still has to prove itself on paper.</p>
         </div>
         <div className="sm:text-right shrink-0">
-          <button className="btn-primary" onClick={run} disabled={data.running}>{data.running ? 'Testing…' : 'Test again with new prices'}</button>
+          <button className="btn-ghost" onClick={() => start(desk.runLab)} disabled={data.running}>{data.job === 'test' ? 'Testing…' : 'Test again with new prices'}</button>
           <p className="text-xs text-text-secondary mt-2">{data.failed ? 'The last run stopped with an error. See the backend window.' : data.updated ? `Updated ${new Date(data.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
         </div>
       </section>
-      {data.frozen.length > 0 && (
+      <FinderCard finder={data.finder} job={data.job} running={data.running} start={start} />
+      {paper.length > 0 && (
         <Card title="Being tested on paper" icon={CalendarClock}>
-          <ul className="space-y-2 text-sm">{data.frozen.map((f) => (
+          <ul className="space-y-2 text-sm">{paper.map((f) => (
             <li key={f.recipe + f.symbol} className="flex flex-wrap justify-between gap-x-4">
-              <span className="text-text-primary">{data.recipes[f.recipe]?.name ?? f.recipe}, {nice(f.symbol)}</span>
-              <span className="text-text-secondary">{PAPER[f.status] ?? f.status}: {f.forward.n} of 50 new trades{f.forward.n > 0 && `, ${signed(f.forward.avg)}R average`}</span>
+              <span className="text-text-primary">{data.recipes[f.recipe]?.name ?? f.recipe}, {nice(f.symbol)}{f.from && <span className="text-text-secondary"> (from {f.from})</span>}</span>
+              <span className="text-text-secondary">{PAPER[f.status] ?? f.status}: {f.forward.n} of 50 new trades{f.forward.n > 0 && `, ${signed(f.forward.avg)}R average`}{!!f.weight && <b className="text-trade-green">, weight {Math.round(f.weight * 100)}%</b>}</span>
             </li>
           ))}</ul>
+          <p className="text-xs text-text-secondary mt-4">{paper.some((f) => f.weight) ? 'Weight shows how much each strategy has earned your trust. It shifts slowly, on new trades only.' : 'None has earned any weight yet. That takes at least 20 new trades and a profit.'}</p>
         </Card>
       )}
       <Card title="Results" icon={Beaker} right={<button className="text-xs text-trade-blue font-semibold" onClick={() => setAll(!all)}>{all ? 'Hide the failures' : `Show all ${data.tests.length}`}</button>}>
-        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[48rem]">
-          <thead><tr className="text-text-secondary text-xs text-left"><th className="font-medium py-1">Idea</th><th className="font-medium">Market</th><th className="font-medium">Verdict</th>
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[54rem]">
+          <thead><tr className="text-text-secondary text-xs text-left"><th className="font-medium py-1 w-64">Idea</th><th className="font-medium">Market</th><th className="font-medium">Verdict</th>
             <th className="font-medium text-right">Exam average</th><th className="font-medium text-right">Exam trades</th><th className="font-medium text-right px-6">Won</th><th className="font-medium">What held it back</th></tr></thead>
           <tbody>{rows.map((t) => {
             const r = data.recipes[t.recipe];
             return (
               <tr key={t.recipe + t.symbol} className="border-t border-trade-border align-top">
-                <td className="py-2.5 pr-4"><p className="text-text-primary">{r?.name ?? t.recipe}</p>
-                  <p className="text-xs text-text-secondary">{r?.url ? <a className="underline" href={r.url} target="_blank" rel="noreferrer">{r.source}</a> : r?.source}</p></td>
+                <td className="py-2.5 pr-4 max-w-[18rem]"><p className="text-text-primary">{r?.name ?? t.recipe}</p>
+                  <p className="text-xs text-text-secondary break-words">{r && r.kind === 'mix' && 'Combination made by the lab'}{r?.kind === 'web' && r.url && 'Found online: '}{r?.url && r.kind !== 'mix' ? <a className="underline" href={r.url} target="_blank" rel="noreferrer">{r.source}</a> : r?.kind !== 'mix' && r?.source}</p></td>
                 <td className="py-2.5 pr-3">{nice(t.symbol)}</td>
                 <td className={`py-2.5 pr-3 font-semibold ${VERDICT[t.verdict][1]}`}>{VERDICT[t.verdict][0]}</td>
                 <td className={`py-2.5 text-right font-mono ${tone(t.exam.n ? t.exam.avg : null)}`}>{t.exam.n ? `${signed(t.exam.avg)}R` : '-'}</td>
-                <td className="py-2.5 text-right font-mono">{t.exam.n}</td><td className="py-2.5 text-right font-mono px-6">{t.exam.n ? `${Math.round(t.exam.win)}%` : '-'}</td>
+                <td className="py-2.5 text-right font-mono">{t.exam.n || '-'}</td><td className="py-2.5 text-right font-mono px-6">{t.exam.n ? `${Math.round(t.exam.win)}%` : '-'}</td>
                 <td className="py-2.5 text-text-secondary text-xs">{t.why.join('; ') || 'Nothing'}
-                  {t.older && `. Since ${t.older.from.slice(0, 4)}, before this history: ${signed(t.older.avg)}R over ${t.older.n} trades`}</td>
+                  {t.older && `. Since ${t.older.from.slice(0, 4)}, before this history: ${signed(t.older.avg)}R over ${t.older.n} trades`}
+                  {r && r.kind !== 'built_in' && <details className="mt-1"><summary className="cursor-pointer text-trade-blue font-semibold">Show the rules</summary><p className="mt-1">{r.about}
+                    {r.missing.length > 0 && ` Not included: ${r.missing.join('; ')}.`}</p></details>}</td>
               </tr>
             );
           })}</tbody>
@@ -538,26 +576,15 @@ const LabTab: React.FC = () => {
 
 // ------------------------------------------------------------------ page
 
-const TABS = [['today', 'Today'], ['journal', 'Journal'], ['lab', 'Strategy lab']] as const;
+const TITLES = { today: 'Day Desk', journal: 'Journal', lab: 'Strategy lab' } as const;
 
-const Desk: React.FC = () => {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('today');
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">Day Desk</h1>
-        <div className="flex gap-1 rounded-xl bg-trade-card p-1 self-start" role="tablist">
-          {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${tab === id ? 'bg-trade-blue/15 text-trade-blue' : 'text-text-secondary hover:text-text-primary'}`}>{label}</button>
-          ))}
-        </div>
-      </div>
-      {tab === 'today' && <TodayTab />}
-      {tab === 'journal' && <JournalTab />}
-      {tab === 'lab' && <LabTab />}
-    </div>
-  );
-};
+const Desk: React.FC<{ view?: keyof typeof TITLES }> = ({ view = 'today' }) => (
+  <div className="space-y-6">
+    <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">{TITLES[view]}</h1>
+    {view === 'today' && <TodayTab />}
+    {view === 'journal' && <JournalTab />}
+    {view === 'lab' && <LabTab />}
+  </div>
+);
 
 export default Desk;

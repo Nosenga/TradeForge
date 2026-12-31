@@ -430,6 +430,28 @@ def range_board(hours=(4, 1)):
     return out
 
 
+_btc = (0.0, None)
+
+
+def btc_trend():
+    """CryptoForge's one surviving rule as background: is Bitcoin's last daily close above its 50-day average?"""
+    global _btc
+    if time.time() - _btc[0] < 1800:
+        return _btc[1]
+    out = None
+    try:
+        import mt5_executor
+        mt5 = mt5_executor.ensure_connected()
+        rates = mt5.copy_rates_from_pos(mt5_executor.broker_symbol("BTCUSD"), mt5.TIMEFRAME_D1, 1, 50)
+        if rates is not None and len(rates) == 50:
+            closes = [float(r["close"]) for r in rates]
+            out = {"above": closes[-1] > sum(closes) / 50, "close": closes[-1], "average": round(sum(closes) / 50, 2)}
+    except Exception as e:  # noqa: BLE001  (background information only)
+        print(f"Bitcoin trend not read: {type(e).__name__}")
+    _btc = (time.time(), out)
+    return out
+
+
 def upcoming_news(now=None, hours=24):
     from news_guard import calendar
     now = now or datetime.now(timezone.utc)
@@ -447,7 +469,7 @@ def today(user: dict = Depends(require_owner)):
            "connected": False, "settings": get_settings(user["id"])[0]}
     try:
         _, _, _, acc, day = snapshot(user["id"])
-        out.update(connected=True, day=day, ranges=range_board(),
+        out.update(connected=True, day=day, ranges=range_board(), btc_trend=btc_trend(),
                    account={k: acc[k] for k in ("login", "currency", "trade_mode", "balance", "equity")})
     except RuntimeError as e:
         out["error"] = str(e)
@@ -561,35 +583,115 @@ def tag_trade(body: NoteIn, user: dict = Depends(require_owner)):
 # ------------------------------------------------------------------ strategy lab
 
 _lab = None                                       # the running lab process
+_lab_job = None                                   # "test", "find" or "read"
 _lab_started = 0.0
+JOBS = {"test": "lab.run", "find": "lab.auto", "read": "lab.auto"}
 
 
-def start_lab(*args):
-    global _lab, _lab_started
+def start_lab(job, *args):
+    """Run the lab as its own program, so a long test or a bad page can never slow down or stop TradeForge."""
+    global _lab, _lab_job, _lab_started
     if _lab is not None and _lab.poll() is None:
         return False
     _lab_started = time.time()
-    _lab = subprocess.Popen([sys.executable, "-m", "lab.run", *args], cwd=Path(__file__).parent)
+    _lab_job = job
+    _lab = subprocess.Popen([sys.executable, "-m", JOBS[job], *args], cwd=Path(__file__).parent)
     return True
 
 
 @router.get("/lab")
 def lab_results(user: dict = Depends(require_owner)):
-    from lab import data
-    from lab.recipes import RECIPES
+    from lab import ai, data, judge, library
     res = data.read_json("results.json", {"tests": [], "frozen": [], "exams": 0, "updated": None})
-    about = {k: {"name": v["name"], "source": v["source"], "url": v["url"], "about": (v["fn"].__doc__ or "").strip().split("\n")[0]}
-             for k, v in RECIPES.items()}
-    about["candle_range"]["about"] = "The next 4h candle sweeps one side of the range, closes back inside, trade to the other side."
+    res.pop("tried", None)
+    known = library.everything()                                 # results of an idea deleted from ideas.json are left out
+    res["tests"] = [t for t in res["tests"] if t["recipe"] in known]
+    res["frozen"] = [f for f in res["frozen"] if f["recipe"] in known]
+    diary, routine = data.read_json("finder.json", {}), data.read_json("auto.json", {})
     running = _lab is not None and _lab.poll() is None
-    return {**res, "recipes": about, "running": running, "failed": _lab is not None and not running and _lab.returncode != 0}
+    keep = ("name", "source", "url", "about", "kind", "missing")
+    return {**res, "pass_mark": judge.pass_mark(res["exams"]),
+            "recipes": {k: {x: v[x] for x in keep} for k, v in known.items()},
+            "running": running, "job": _lab_job if running else None,
+            "failed": _lab is not None and not running and _lab.returncode != 0,
+            "finder": {"ai": ai.services(), "note": diary.get("note"), "log": diary.get("log", [])[:12], "last": routine.get("last")}}
 
 
 @router.post("/lab/run")
 def lab_run(user: dict = Depends(require_owner)):
-    if not start_lab():
+    if not start_lab("test"):
         raise HTTPException(409, "The lab is already running")
     return {"started": True}
+
+
+@router.post("/lab/find")
+def lab_find(user: dict = Depends(require_owner)):
+    if not start_lab("find"):
+        raise HTTPException(409, "The lab is already running")
+    return {"started": True}
+
+
+class ReadBody(BaseModel):
+    text: str = Field(min_length=10, max_length=60000)          # a link, or the rules / transcript itself
+
+
+@router.post("/lab/read")
+def lab_read(body: ReadBody, user: dict = Depends(require_owner)):
+    from lab import ai, data
+    if not ai.services():
+        raise HTTPException(400, "Add a free GEMINI_API_KEY or GROQ_API_KEY to Backend/engine/.env first, then restart TradeForge")
+    said = body.text.strip()
+    if _lab is not None and _lab.poll() is None:
+        raise HTTPException(409, "The lab is already running")
+    if said.startswith("https://") and not any(c.isspace() for c in said):
+        args = (f"--link={said}",)
+    else:
+        path = data.LAB / "data" / "pasted.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(said, encoding="utf-8")
+        args = (f"--text={path}",)
+    if not start_lab("read", *args):
+        raise HTTPException(409, "The lab is already running")
+    return {"started": True}
+
+
+# ------------------------------------------------------------------ Classic: the old bots
+
+def _scheduler():
+    from bot_scheduler import bot_scheduler
+    return bot_scheduler
+
+
+def park_classic_once():
+    """The first start of the new TradeForge switches the old bots off. After that the switch on the Classic page decides."""
+    from lab import data
+    mark = data.LAB / "data" / "classic.json"
+    if not mark.exists():
+        _scheduler().set_paused(True)
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(json.dumps({"parked": datetime.now(timezone.utc).isoformat(timespec="minutes")}), encoding="utf-8")
+
+
+def classic_state(user_id):
+    s = _scheduler()
+    mine = s.get_all_bots(user_id)
+    return {"on": not s.paused, "bots": len(mine), "started": sum(b["status"] == "RUNNING" for b in mine),
+            "mt5": sum(b["status"] == "RUNNING" and b.get("execution_mode") == "MT5" for b in mine)}
+
+
+@router.get("/classic")
+def classic(user: dict = Depends(require_owner)):
+    return classic_state(user["id"])
+
+
+class ClassicBody(BaseModel):
+    on: bool
+
+
+@router.post("/classic")
+def classic_switch(body: ClassicBody, user: dict = Depends(require_owner)):
+    _scheduler().set_paused(not body.on)
+    return classic_state(user["id"])
 
 
 # ------------------------------------------------------------------ alerts
@@ -636,7 +738,8 @@ def monitor_once(user_id, now=None):
 
 
 def lab_due(now=None):
-    """Paper results once a day, a full retest with new candles once a month."""
+    """What the lab should do next by itself: (job, *arguments) or None. Weekly: find, test, combine. Monthly: test everything
+    again with new candles. Daily: update the paper results. If the PC was off, it catches up at the next start."""
     from lab import data
     if time.time() - _lab_started < 6 * 3600:                             # a run that crashed isn't restarted in a loop
         return None
@@ -644,10 +747,15 @@ def lab_due(now=None):
     if not res or not res.get("updated"):
         return None
     now = now or datetime.now(timezone.utc)
-    tested = max((t["tested"] for t in res["tests"]), default=None)
-    if tested and now - datetime.fromisoformat(tested) > timedelta(days=30):
-        return ()
-    return ("--forward",) if now - datetime.fromisoformat(res["updated"]) > timedelta(hours=24) else None
+
+    def older(when, **age):
+        return not when or now - datetime.fromisoformat(when) > timedelta(**age)
+    if older(res.get("full") or max((t["tested"] for t in res["tests"] if t.get("tested")), default=None), days=30):
+        return ("test",)
+    routine = data.read_json("auto.json", {})
+    if older(routine.get("last"), days=1 if routine.get("retry") else 7):
+        return ("find",)
+    return ("test", "--forward") if older(res["updated"], hours=24) else None
 
 
 async def run_forever(stop=lambda: False):
@@ -663,7 +771,7 @@ async def run_forever(stop=lambda: False):
             if user:
                 await asyncio.to_thread(monitor_once, user["id"])
                 due = lab_due()
-                if due is not None:
+                if due:
                     start_lab(*due)
             last_error = None
         except Exception as e:  # noqa: BLE001  (MT5 closed, no network...): keep going, print once

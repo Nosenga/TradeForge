@@ -143,6 +143,10 @@ export const desk = {
     api.patch('/api/v1/desk/journal', data),
   lab: () => api.get('/api/v1/desk/lab'),
   runLab: () => api.post('/api/v1/desk/lab/run'),
+  findStrategies: () => api.post('/api/v1/desk/lab/find'),
+  readStrategy: (text: string) => api.post('/api/v1/desk/lab/read', { text }),
+  classic: () => api.get('/api/v1/desk/classic'),
+  setClassic: (on: boolean) => api.post('/api/v1/desk/classic', { on }),
 };
 
 export const news = {

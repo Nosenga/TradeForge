@@ -54,6 +54,7 @@ async def startup_event():
     # Load saved bots and start the 60s loop. Before this, the loop exited at
     # once (running was still False) and no bots were loaded, so after a
     # restart Start/Stop answered "Bot not found" and RUNNING bots never ran.
+    day_desk.park_classic_once()  # the old bots start switched off (Classic page)
     bot_scheduler.start_scheduler()
     print("🤖 Bot scheduler ready.")
 

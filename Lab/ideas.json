@@ -1,0 +1,110 @@
+[
+ {
+  "id": "mix_2412cb763a",
+  "kind": "mix",
+  "name": "20-candle breakout, closed the same day + with yesterday + after a big candle",
+  "rules": {
+   "entry": {
+    "type": "recipe",
+    "recipe": "donchian",
+    "settings": {
+     "stop": 2.5,
+     "tp": null,
+     "session": "all"
+    }
+   },
+   "filters": [
+    {
+     "type": "yesterday_direction"
+    }
+   ],
+   "confirm": {
+    "type": "big_candle",
+    "x": 2.0,
+    "within": 8,
+    "tf": 15
+   }
+  },
+  "url": null,
+  "source": "Combined by the lab from: 20-candle breakout, closed the same day",
+  "found": "2026-12-31T15:10+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_b190af29d8",
+  "kind": "mix",
+  "name": "London breakout of the Asian range + better half of the range",
+  "rules": {
+   "entry": {
+    "type": "recipe",
+    "recipe": "london_break",
+    "settings": {
+     "filter": true,
+     "tp": 2.5
+    }
+   },
+   "filters": [
+    {
+     "type": "cheap_half"
+    }
+   ]
+  },
+  "url": "https://www.mql5.com/en/blogs/post/777540",
+  "source": "Combined by the lab from: London breakout of the Asian range",
+  "found": "2026-12-31T15:10+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_09243e1a61",
+  "kind": "mix",
+  "name": "First candle after the New York open + after a quiet day",
+  "rules": {
+   "entry": {
+    "type": "recipe",
+    "recipe": "first_candle",
+    "settings": {
+     "tp": null
+    }
+   },
+   "filters": [
+    {
+     "type": "quiet_yesterday",
+     "n": 4
+    }
+   ]
+  },
+  "url": "https://papers.ssrn.com/abstract=4416622",
+  "source": "Combined by the lab from: First candle after the New York open",
+  "found": "2026-12-31T15:10+00:00",
+  "missing": []
+ },
+ {
+  "id": "mix_bf1e736f01",
+  "kind": "mix",
+  "name": "20-candle breakout, closed the same day + calm market + with the day",
+  "rules": {
+   "entry": {
+    "type": "recipe",
+    "recipe": "donchian",
+    "settings": {
+     "stop": 2.5,
+     "tp": null,
+     "session": "london_ny"
+    }
+   },
+   "filters": [
+    {
+     "type": "calm",
+     "x": 0.8
+    },
+    {
+     "type": "day_direction"
+    }
+   ]
+  },
+  "url": null,
+  "source": "Combined by the lab from: 20-candle breakout, closed the same day",
+  "found": "2026-12-31T15:10+00:00",
+  "missing": []
+ }
+]

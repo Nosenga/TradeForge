@@ -147,3 +147,63 @@ def test_wrong_broker_value_gives_the_smaller_lot():
     assert loss == 100 and "smaller lot" in warning
     mt5.order_calc_profit = lambda k, s, lots, a, b: b - a
     assert dd.loss_per_lot(mt5, info, "USD", "BUY", 26000, 25900) == (100, None)
+
+
+# ------------------------------------------------------------------ the lab's own schedule, Classic
+
+@pytest.fixture
+def lab_folder(tmp_path, monkeypatch):
+    from lab import data
+    monkeypatch.setattr(data, "LAB", tmp_path)
+    monkeypatch.setattr(dd, "_lab_started", 0.0)
+    return data
+
+
+def test_the_lab_looks_after_itself(lab_folder):
+    ago = lambda **k: (NOW - timedelta(**k)).isoformat()                    # noqa: E731
+    res = lambda full, upd: lab_folder.write_json("results.json", {"updated": upd, "full": full, "tests": []})       # noqa: E731
+    assert dd.lab_due(NOW) is None                                         # nothing there yet: the owner starts it
+    res(ago(days=31), ago(hours=1))
+    assert dd.lab_due(NOW) == ("test",)
+    res(ago(days=3), ago(hours=1))
+    assert dd.lab_due(NOW) == ("find",)
+    lab_folder.write_json("auto.json", {"last": ago(days=2)})
+    assert dd.lab_due(NOW) is None
+    lab_folder.write_json("auto.json", {"last": ago(days=2), "retry": True})
+    assert dd.lab_due(NOW) == ("find",)                                    # nothing could be read last time: try again
+    lab_folder.write_json("auto.json", {"last": ago(days=2), "retry": False})
+    res(ago(days=3), ago(hours=30))
+    assert dd.lab_due(NOW) == ("test", "--forward")
+
+
+def test_old_bots_are_switched_off_once_only(lab_folder, monkeypatch):
+    class Bots:
+        paused, calls = False, []
+
+        def set_paused(self, x):
+            self.paused = x
+            self.calls.append(x)
+
+        def get_all_bots(self, user_id):
+            return [{"status": "RUNNING", "execution_mode": "MT5"}, {"status": "STOPPED", "execution_mode": "PAPER"}]
+    s = Bots()
+    monkeypatch.setattr(dd, "_scheduler", lambda: s)
+    dd.park_classic_once()
+    assert s.paused and dd.classic_state(1) == {"on": False, "bots": 2, "started": 1, "mt5": 1}
+    dd.classic_switch(dd.ClassicBody(on=True), {"id": 1})
+    dd.park_classic_once()                                                 # a restart leaves the owner's choice alone
+    assert not s.paused and s.calls == [True, False]
+
+
+def test_a_pasted_strategy_needs_a_key_and_never_becomes_an_option(lab_folder, monkeypatch):
+    seen = []
+    monkeypatch.setattr(dd, "start_lab", lambda job, *a: seen.append((job, *a)) or True)
+    for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "LAB_OLLAMA"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(dd.HTTPException):
+        dd.lab_read(dd.ReadBody(text="https://example.com/a"), {"id": 1})
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    dd.lab_read(dd.ReadBody(text="https://example.com/a"), {"id": 1})
+    dd.lab_read(dd.ReadBody(text="--no-search buy the break of the high"), {"id": 1})
+    assert seen[0] == ("read", "--link=https://example.com/a")
+    assert seen[1][1].startswith("--text=") and (lab_folder.LAB / "data" / "pasted.txt").read_text().startswith("--no-search")

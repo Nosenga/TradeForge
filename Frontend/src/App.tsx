@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import Layout from './components/Layout';
@@ -12,6 +12,7 @@ import Backtest from './pages/Backtest';
 import Trading from './pages/Trading';
 import Learn from './pages/Learn';
 import Desk from './pages/Desk';
+import Classic from './pages/Classic';
 
 function App() {
   return (
@@ -51,8 +52,13 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route element={<Layout />}>
-            <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/desk" element={<ProtectedRoute><Desk /></ProtectedRoute>} />
+            <Route path="/" element={<ProtectedRoute><Desk /></ProtectedRoute>} />
+            <Route path="/journal" element={<ProtectedRoute><Desk view="journal" /></ProtectedRoute>} />
+            <Route path="/lab" element={<ProtectedRoute><Desk view="lab" /></ProtectedRoute>} />
+            <Route path="/desk" element={<Navigate to="/" replace />} />
+            {/* Classic: the first TradeForge */}
+            <Route path="/classic" element={<ProtectedRoute><Classic /></ProtectedRoute>} />
+            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/strategies" element={<ProtectedRoute><Strategies /></ProtectedRoute>} />
             <Route path="/chart" element={<ProtectedRoute><Chart /></ProtectedRoute>} />
             <Route path="/backtest" element={<ProtectedRoute><Backtest /></ProtectedRoute>} />

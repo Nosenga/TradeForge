@@ -9,12 +9,12 @@ const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
 
   const quickLinks = [
-    { path: '/', label: 'Dashboard' },
-    { path: '/strategies', label: 'Strategies' },
+    { path: '/', label: 'Day Desk' },
+    { path: '/journal', label: 'Journal' },
+    { path: '/lab', label: 'Strategy lab' },
     { path: '/chart', label: 'Charts' },
-    { path: '/backtest', label: 'Backtest' },
-    { path: '/trading', label: 'Trading' },
     { path: '/learn', label: 'Learn' },
+    { path: '/classic', label: 'Classic' },
   ];
 
   const legalLinks = [

@@ -5,11 +5,12 @@ The lab takes a day-trading idea, tests it with HFM's real spread and slippage, 
 ## How it decides
 1. It picks an idea's settings on the oldest 70% of the price history.
 2. The newest 30% is the exam, taken with those settings.
-3. **Passed** needs 50+ exam trades, a t of 2 or more, 3 of 4 periods positive, a profit at 1.5x the spread, and the other settings positive too.
+3. **Passed** needs 50+ exam trades, a high enough t, 3 of 4 periods positive, a profit at 1.5x the spread, and the other settings positive too.
+   The t it needs rises with every idea tried: 2.3 after 50, 3.1 after 500. Try enough ideas and some look good by luck, so this keeps the lab honest.
 4. A pass, or a close one that was positive in all 4 periods, is frozen and paper-tested on prices that didn't exist yet.
 5. It is **proven** after 50+ new trades with a positive average and a t of 1.5 or more. It is **retired** when it clearly loses.
 
-The lab never places an order. While TradeForge runs, it updates the paper results once a day and tests everything again once a month.
+The lab never places an order. How it runs by itself, and how to fix it, is in [GUIDE.md](GUIDE.md).
 
 R is the money risked on a trade: +2R means you won twice what you risked. Every trade is closed the same day.
 
@@ -49,5 +50,12 @@ Same 15,543 entries on the 5 markets, only the exit changes. TP1/2/3 = 1/2/3R.
 
 The more that runs to TP3, the better. A split doesn't turn a losing entry into a winning one.
 
+## Finding and combining
+- **Finder** (`lab/find.py`): searches the web, arXiv, MQL5 and blogs. A free AI model turns each page into the fixed blocks listed in `lab/rules.py`. Anything else is refused, and the AI has to quote the sentence the entry comes from. Code from a page is never run.
+- **Combiner** (`lab/combine.py`): adds one or two conditions, such as "with the trend" or "Candle Range agrees", to every known strategy. It searches only the oldest 70% of the prices, and only the best combination per market takes the exam.
+- **Weights** (`judge.lean`): strategies on paper earn a share from new trades only, slowly.
+
+The first combinations show why the exam matters. On gold, NAS100 and BTC they made +0.20R to +0.34R a trade on the older prices, then lost on the newest.
+
 ## Adding an idea
-Write it as a function in `Backend/engine/src/lab/recipes.py` with its source, add it to `RECIPES`, then run `python -m pytest test_lab.py` and `python -m lab.run --only your_idea`. Code from the internet is never downloaded and run: read it, rewrite it, test it.
+Write it as a function in `Backend/engine/src/lab/recipes.py` with its source, add it to `RECIPES`, then run `python -m pytest test_lab.py` and `python -m lab.run --only your_idea`. For anything the blocks can express, pasting it on the Strategy lab page is easier.
