@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, FlaskConical, LayoutDashboard, TrendingUp } from 'lucide-react';
+import { Bot, FlaskConical, LayoutDashboard, LineChart, TrendingUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { desk } from '../api/client';
 
@@ -11,6 +11,7 @@ const PAGES = [
   { path: '/dashboard', label: 'Dashboard', about: 'Paper account, orders and market overview', icon: LayoutDashboard },
   { path: '/strategies', label: 'Strategies', about: 'The eight original strategies and their results', icon: TrendingUp },
   { path: '/backtest', label: 'Backtest', about: 'Test one original strategy on one market', icon: FlaskConical },
+  { path: '/bot-chart', label: 'Bot chart', about: 'The old chart: bot trades, RSI, MACD and Bollinger', icon: LineChart },
   { path: '/trading', label: 'Trading', about: 'Bots, paper orders and the MT5 panel', icon: Bot },
 ];
 

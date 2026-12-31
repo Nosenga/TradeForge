@@ -31,6 +31,20 @@ It never places a trade.
 - **Gold, silver, NAS100 and USDJPY** show an estimate, because nobody gives their real numbers away for free. It is worked out from how far the price moves each minute in MT5. In the first check it picked the right side 66% of the time, the candle's colour alone 65%, so don't lean on it. Once a day TradeForge scores the same estimate against the real Bitcoin numbers and shows the result under the chart.
 - "Agrees" and "against" are there to help you read the chart. On Bitcoin from 2022 to 2026, Candle Range trades that agreed with order flow did no better than the others. Your journal shows if your own reading does.
 
+## The Charts page
+Switch layers on and off above the chart. Your choice is remembered.
+- **Sweep levels:** prices where stops are probably waiting. The % is how often price travelled that far within 8 hours in the past. It was checked: gold's hourly levels said 23%, and price got there 22% of the time.
+- **Market lean:** describes the market, it doesn't predict. On old prices it was right 47 to 52% of the time, a coin flip.
+- **Past setups:** the last finished 4-hour Candle Range setups, losses included.
+- The old chart with bot trades and RSI is under Classic, Bot chart.
+
+## The Learn page
+- **Lessons** and **Basics** are part of TradeForge and need no internet and no AI.
+- **Practice** uses the real candles in `Lab/data`. Your score stays in your browser.
+- **From the web:** after each weekly round a free AI reads up to 8 of the pages again, as a teacher, and keeps at most 4 lessons. Each point must rest on a sentence of the page, and a second check compares them. Mistakes still happen, so open the source. "Not useful" hides a lesson and teaches the AI what to skip.
+- The lessons are in `Lab/lessons.json`. "Find new lessons" on the page, or `python -m lab.teach`, starts a round by hand.
+- A link or text you paste on the Strategy lab page can become a lesson too.
+
 ## How to use the results
 - **Failed:** forget it.
 - **Close:** interesting, not good enough. Don't trade it.

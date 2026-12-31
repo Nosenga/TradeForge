@@ -650,9 +650,9 @@ def tag_trade(body: NoteIn, user: dict = Depends(require_owner)):
 # ------------------------------------------------------------------ strategy lab
 
 _lab = None                                       # the running lab process
-_lab_job = None                                   # "test", "find" or "read"
+_lab_job = None                                   # "test", "find", "read" or "teach"
 _lab_started = 0.0
-JOBS = {"test": "lab.run", "find": "lab.auto", "read": "lab.auto"}
+JOBS = {"test": "lab.run", "find": "lab.auto", "read": "lab.auto", "teach": "lab.teach"}
 
 
 def start_lab(job, *args):
@@ -722,6 +722,150 @@ def lab_read(body: ReadBody, user: dict = Depends(require_owner)):
     if not start_lab("read", *args):
         raise HTTPException(409, "The lab is already running")
     return {"started": True}
+
+
+# ------------------------------------------------------------------ Learn
+
+@router.get("/learn")
+def learn(user: dict = Depends(require_owner)):
+    from lab import ai, teach
+    d = teach.load()
+    running = _lab is not None and _lab.poll() is None
+    return {"lessons": [{**x, "tests": teach.results(x.get("url"))} for x in d["lessons"]], "note": d["note"], "last": d["last"], "refused": d["refused"][:12],
+            "ai": ai.services(), "running": running, "writing": running and _lab_job in ("teach", "find", "read"), "waiting": len(teach.pages())}
+
+
+@router.post("/learn/find")
+def learn_find(user: dict = Depends(require_owner)):
+    from lab import ai, teach
+    if not ai.services():
+        raise HTTPException(400, "Add a free GEMINI_API_KEY or GROQ_API_KEY to Backend/engine/.env first")
+    if not start_lab("teach" if teach.pages() else "find"):               # nothing left to read: search the web first
+        raise HTTPException(409, "The lab is already running")
+    return {"started": True}
+
+
+class LessonBody(BaseModel):
+    hidden: bool
+
+
+@router.patch("/learn/{lesson}")
+def learn_mark(lesson: str, body: LessonBody, user: dict = Depends(require_owner)):
+    from lab import data, teach
+    d = teach.load()
+    row = next((x for x in d["lessons"] if x["id"] == lesson), None)
+    if row is None:
+        raise HTTPException(404, "Lesson not found")
+    row["hidden"] = body.hidden
+    data.write_json(teach.FILE, d)
+    return {"saved": True}
+
+
+@router.get("/practice")
+def practice(symbol: Literal["XAUUSD", "XAGUSD", "BTCUSD", "USA100", "USDJPY"] = "XAUUSD", hours: Literal["1", "4"] = "4",
+             user: dict = Depends(require_owner)):
+    from lab import practice as p
+    try:
+        return p.question(symbol, int(hours))
+    except (LookupError, FileNotFoundError) as e:
+        raise HTTPException(404, f"No practice candles yet. Press Test again on the Strategy lab page first. ({e})")
+
+
+# ------------------------------------------------------------------ Charts
+
+FRAMES = {"5": ("TIMEFRAME_M5", 200), "15": ("TIMEFRAME_M15", 200), "60": ("TIMEFRAME_H1", 120), "240": ("TIMEFRAME_H4", 0), "1440": ("TIMEFRAME_D1", 0)}
+
+
+def past_setups(B, hours, last=40):
+    """Finished Candle Range setups on this chart and how each one ended, losses included."""
+    from lab import candle_range, practice as p
+    bl, out = candle_range.blocks(B, hours), []
+    for k in range(max(1, len(bl) - last), len(bl) - 1):
+        a, b = bl[k]
+        side, _, sl, hi, lo = p.judge(B, bl[k - 1], a, b)
+        if side is None or np.isnan(B.atr[b - 1]):
+            continue
+        entry, tp = float(B.o[b]), float(lo if side < 0 else hi)
+        r, end, at = p.outcome(B, side, entry, sl, tp, b)
+        if end == "time" and b + p.AFTER > B.n:
+            r, end = None, "open"
+        out.append({"t": int(B.t[b]), "side": "BUY" if side > 0 else "SELL", "hours": hours, "entry": entry, "stop": round(float(sl), 5), "target": tp, "r": r, "end": end})
+    return out
+
+
+_measured = {}
+
+
+def measured(symbol):
+    """(how far price usually travels, how often the lean was right) from the lab's saved candles, worked out once a day."""
+    from lab import data, smc
+    at, kept = _measured.get(symbol, (0, None))
+    if time.time() - at > 86400:
+        try:
+            B = data.Bars(symbol, data.load(symbol, use_mt5=False).tail(50000).reset_index(drop=True))
+            kept = smc.reach(B), smc.score(B)
+        except (FileNotFoundError, ValueError, KeyError) as e:
+            print(f"Sweep levels not measured for {symbol}: {type(e).__name__}")
+            kept = None
+        _measured[symbol] = time.time(), kept
+    return kept
+
+
+@router.get("/chart")
+def chart(symbol: Literal["XAUUSD", "XAGUSD", "BTCUSD", "USA100", "USDJPY"], minutes: Literal["5", "15", "60", "240", "1440"] = "15",
+          user: dict = Depends(require_owner)):
+    """Everything for the Charts page in one answer: candles, order flow, ranges, past setups and the trader's own trades."""
+    import mt5_executor
+    from lab import candle_range, data, smc
+    try:
+        mt5 = mt5_executor.ensure_connected()
+        account = mt5.account_info()
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    name = mt5_executor.broker_symbol(symbol)
+    frame, with_flow = FRAMES[minutes]
+    rates = mt5.copy_rates_from_pos(name, getattr(mt5, frame), 0, 500)
+    if rates is None or len(rates) == 0:
+        raise HTTPException(503, f"MT5 has no candles for {name} right now")
+    when = data.server_to_utc(np.asarray(rates["time"], "int64"))
+    keep = when.notna().to_numpy()
+    if minutes == "1440":                                                 # a daily candle belongs to its date, not to a clock time
+        t = np.asarray(rates["time"], "int64")
+    else:
+        t = when.ffill().bfill().astype("datetime64[s, UTC]").astype("int64").to_numpy()
+    out = {"symbol": symbol, "minutes": int(minutes), "digits": DIGITS[symbol], "stale": bool(time.time() - t[-1] > max(3600, int(minutes) * 120)),
+           "candles": [[int(t[i]), *(float(rates[k][i]) for k in ("open", "high", "low", "close"))] for i in range(len(t)) if keep[i]],
+           "flow": None, "ranges": [], "setups": [], "smc": None, "open": [], "trades": []}
+    if with_flow:
+        try:
+            f = order_flow.read(mt5, name, symbol, int(minutes), with_flow)
+        except Exception as e:  # noqa: BLE001  (extra information)
+            print(f"Order flow not read for {symbol}: {type(e).__name__}: {e}")
+            f = None
+        if f is not None and f["volume"].any():
+            n = min(with_flow, len(f["t"]))
+            out["flow"] = {"real": f["real"], "bars": [[int(f["t"][i]), round(float(f["delta"][i]), 4), round(float(f["net"][i])), int(f["absorbed"][i]),
+                                                       int(f["diverged"][i])] for i in range(-n, 0)]}
+    df = data.from_mt5(symbol, bars=4000, forming=True)                   # the hourly 200 average needs a few hundred hours
+    if df is not None and len(df) >= 250:
+        B = data.Bars(symbol, df)
+        if time.time() - B.t[-1] <= 3600:
+            out["ranges"] = [r for r in (candle_range.live(B, h, time.time()) for h in (4, 1)) if r]
+        known = measured(symbol)
+        if known:                                                          # levels are worth seeing while the market is closed too
+            out["smc"] = smc.view(B, *known)
+        out["setups"] = past_setups(B, 4)
+    for p in mt5.positions_get() or ():
+        if p.magic == 0 and p.symbol == name:
+            out["open"].append({"side": "BUY" if p.type == mt5.POSITION_TYPE_BUY else "SELL", "lots": p.volume, "entry": p.price_open, "stop": p.sl or None,
+                                "target": p.tp or None, "profit": round(p.profit + p.swap, 2)})
+    try:
+        rows = [x for x in load_trades(user["id"], 400) if x["symbol"] == name and (account is None or x["account"] == account.login)]
+        out["trades"] = [{**plain({k: x[k] for k in ("side", "lots", "entry", "exit", "stop", "opened", "closed", "profit")}),
+                          "r": round(x["profit"] / x["risk"], 2) if x["risk"] and x["closed"] else None} for x in merge_ideas(rows)]
+    except Exception as e:  # noqa: BLE001  (the chart is still useful without them)
+        print(f"Own trades not read: {type(e).__name__}: {e}")
+    return out
 
 
 # ------------------------------------------------------------------ Classic: the old bots
@@ -849,6 +993,8 @@ def lab_due(now=None):
     key_added = (routine.get("note") or "").startswith("No AI key") and ai.services()
     if key_added or older(routine.get("last"), days=1 if routine.get("retry") else 7):
         return ("find",)
+    if not data.read_json("lessons.json", {}).get("last") and routine and ai.services():      # no round of lessons finished yet
+        return ("teach",)
     return ("test", "--forward") if older(res["updated"], hours=24) else None
 
 

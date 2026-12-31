@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
-from lab import combine, data, find, judge, library, rules
+from lab import combine, data, find, judge, library, rules, teach
 from lab.run import Lab, full, load_env, now
 
 
@@ -41,6 +41,15 @@ def combinations(lab):
         lab.known = library.everything()
         out.append(lab.test(id_, sym))
     return out
+
+
+def learn(job):
+    """Lessons are an extra: whatever goes wrong there never spoils the strategy round."""
+    try:
+        return job()[0]
+    except Exception as e:  # noqa: BLE001
+        print(f"Lessons skipped: {type(e).__name__}: {e}")
+        return None
 
 
 def report(lab, note, results, before):
@@ -80,6 +89,9 @@ def main(argv=None):
             lab.forward()
             lab.save()
         print(note)
+        if text or find.KEPT.get(a.link or ""):
+            title = next((x["title"] for x in find.Diary().log if x["url"] == (a.link or "")), "Your own text")
+            print(learn(lambda: teach.one(title, text or find.KEPT[a.link], a.link or "")))
         return
     new, note = ([], "Searching was off") if a.no_search else find.hunt()
     lab = Lab(a.saved)
@@ -96,6 +108,10 @@ def main(argv=None):
     quiet = failed and not results and told and datetime.now(timezone.utc) - datetime.fromisoformat(told) < timedelta(days=7)
     data.write_json("auto.json", {"last": now(), "retry": failed, "note": note, "tested": len(results), "told": told if quiet else now()})
     text = report(lab, note, results, before)
+    if not a.no_search:
+        fresh = learn(teach.round_)
+        if isinstance(fresh, list) and fresh:
+            text += "\n📘 New on the Learn page: " + "; ".join(escape(t) for t in fresh)
     print(text)
     if os.getenv("TELEGRAM_BOT_TOKEN", "").strip() and not quiet:
         try:

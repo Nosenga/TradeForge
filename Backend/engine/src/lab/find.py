@@ -26,6 +26,7 @@ import requests
 
 from lab import ai, data, library, rules
 
+KEPT = {}                                               # texts read in this run, so lab/teach.py needn't fetch them twice
 AGENT = "TradeForgeLab/1.0 (personal strategy research)"
 PAGES, SEARCHES, MAX_BYTES, TEXT = 12, 4, 3_000_000, 9000
 DEFAULT_SOURCES = {
@@ -452,6 +453,7 @@ def hunt(web=None, reader=None, pages=PAGES):
                 raise Blocked("not about day trading")                     # no AI needed to see that
             got, why = read_page(reader, title, text)
             read += 1
+            KEPT[url] = text
             diary.seen.add(mark(url))
             fresh = add_ideas(got, title, url)
             new += fresh
@@ -477,6 +479,7 @@ def one(url=None, text=None, title=None, web=None, reader=None):
             page = (web or Web()).get(url)
             head = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
             title, text = " ".join(unescape(head[1]).split()) if head else url, to_text(page)
+        KEPT[url or ""] = text or ""
         got, why = read_page(reader or ai.Reader(), title, text or "")
         new = add_ideas(got, title, url)
         note = f"Found: {', '.join(n for _, n in new)}" if new else ("Already known" if got else f"Nothing to test: {why}")

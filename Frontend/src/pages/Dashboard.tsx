@@ -261,7 +261,7 @@ const Dashboard: React.FC = () => {
             <TrendingUp className="w-5 h-5 text-trade-blue" />
             Live Markets
           </h2>
-          <Link to="/chart" className="text-xs text-trade-blue hover:text-trade-purple transition">
+          <Link to="/bot-chart" className="text-xs text-trade-blue hover:text-trade-purple transition">
             Open chart →
           </Link>
         </div>

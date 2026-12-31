@@ -8,6 +8,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Strategies from './pages/Strategies';
 import Chart from './pages/Chart';
+import BotChart from './pages/BotChart';
 import Backtest from './pages/Backtest';
 import Trading from './pages/Trading';
 import Learn from './pages/Learn';
@@ -61,6 +62,7 @@ function App() {
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/strategies" element={<ProtectedRoute><Strategies /></ProtectedRoute>} />
             <Route path="/chart" element={<ProtectedRoute><Chart /></ProtectedRoute>} />
+            <Route path="/bot-chart" element={<ProtectedRoute><BotChart /></ProtectedRoute>} />
             <Route path="/backtest" element={<ProtectedRoute><Backtest /></ProtectedRoute>} />
             <Route path="/trading" element={<ProtectedRoute><Trading /></ProtectedRoute>} />
             <Route path="/learn" element={<ProtectedRoute><Learn /></ProtectedRoute>} />

@@ -327,7 +327,7 @@ const Strategies: React.FC = () => {
                 {/* Actions */}
                 <div className="flex gap-3">
                   <button
-                    onClick={() => navigate('/chart')}
+                    onClick={() => navigate('/bot-chart')}
                     className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-trade-bg border border-trade-border text-gray-300 rounded-lg hover:bg-trade-border transition text-sm"
                   >
                     <Eye className="w-4 h-4" />

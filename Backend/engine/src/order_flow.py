@@ -22,6 +22,7 @@ REAL = {"BTCUSD": "BTCUSDT"}
 LOOK, VOLUME_X, NET = 20, 1.5, 30
 SHOWN = 48                                            # candles on the chart
 STEP = 300                                            # the MT5 estimate is kept per 5 minutes
+KEEP = 10 * 86400                                     # the longest chart needs a week
 WARM_UP = 75 * 60                                     # what counts as a big minute comes from the hour before
 _cells, _klines = {}, {}
 _lock = threading.Lock()
@@ -88,7 +89,7 @@ def mt5_flow(mt5, name, first):
         if ticks is not None and len(ticks) > 1:
             good = ticks[(ticks["bid"] > 0) & (ticks["ask"] > 0)]
             have.update({k: v for k, v in share_quotes(good["time"], good["bid"], good["ask"]).items() if k >= start})
-        for k in [k for k in have if k < first - 86400]:
+        for k in [k for k in have if k < max(have) - KEEP]:
             del have[k]
         return dict(have)
 
@@ -98,7 +99,7 @@ def binance(pair, minutes, count):
     key = pair, minutes, count
     at, kept = _klines.get(key, (0, None))
     if kept is None or time.time() - at > 10:
-        r = requests.get(BINANCE, params={"symbol": pair, "interval": f"{minutes}m", "limit": count}, timeout=8)
+        r = requests.get(BINANCE, params={"symbol": pair, "interval": "1h" if minutes == 60 else f"{minutes}m", "limit": count}, timeout=8)
         r.raise_for_status()
         kept = {int(k[0]) // 1000: (float(k[5]), 2 * float(k[9]) - float(k[5])) for k in r.json()}
         _klines[key] = time.time(), kept
@@ -109,7 +110,7 @@ def read(mt5, name, symbol, minutes=15, shown=SHOWN, estimate=False):
     """Candles with volume and delta, oldest first (the last one is still open), or None without MT5 candles."""
     from lab.data import server_to_utc
     count = shown + LOOK + 1
-    rates = mt5.copy_rates_from_pos(name, {5: mt5.TIMEFRAME_M5, 15: mt5.TIMEFRAME_M15}[minutes], 0, count)
+    rates = mt5.copy_rates_from_pos(name, getattr(mt5, {5: "TIMEFRAME_M5", 15: "TIMEFRAME_M15", 60: "TIMEFRAME_H1"}[minutes]), 0, count)
     if rates is None or len(rates) < LOOK + 2:
         return None
     server = np.asarray(rates["time"], "int64")

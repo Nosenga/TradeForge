@@ -37,7 +37,7 @@ const Layout: React.FC = () => {
     { path: '/classic', label: 'Classic', icon: Archive },
   ];
 
-  const classicPages = ['/classic', '/dashboard', '/strategies', '/backtest', '/trading'];
+  const classicPages = ['/classic', '/dashboard', '/strategies', '/backtest', '/trading', '/bot-chart'];
   const isActive = (path: string) =>
     path === '/classic' ? classicPages.includes(location.pathname) : location.pathname === path;
 
