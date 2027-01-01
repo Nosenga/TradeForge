@@ -93,6 +93,7 @@ Built for traders who want full control over their automation without paying mon
 - **Candle Range setups and order flow** for gold, silver, Bitcoin, NAS100 and USDJPY (order flow is real for Bitcoin, an estimate elsewhere)
 - **Strategy lab**: finds ideas on the internet, tests and combines them, and only keeps what passes on prices it hasn't seen
 - **Journal**, new **Charts** (drawing tools, full screen, likely sweeps) and an in-depth **Learn** page
+- **Replay** page: go back in time, move candle by candle and practise trades with HFM's spread and slippage
 - The older pages and bots are under **Classic**
 
 ### 📊 Market Data

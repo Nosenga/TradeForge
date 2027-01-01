@@ -25,6 +25,12 @@ export const save = (symbol: string, list: Drawing[]) => {
   try { localStorage.setItem(KEY, JSON.stringify({ ...all(), [symbol]: list.slice(-MOST) })); return true; } catch { return false; }
 };
 
+/** Throw away everything kept in one place, name included. */
+export const forget = (place: string) => {
+  const { [place]: _, ...rest } = all();
+  try { localStorage.setItem(KEY, JSON.stringify(rest)); } catch { /* nothing to lose */ }
+};
+
 /** The place of a moment on the time axis, counted in candles. Before the first and after the last candle it goes on at the usual step. */
 export const toIndex = (times: number[], step: number, t: number) => {
   const n = times.length;

@@ -54,6 +54,15 @@ Switch layers on and off above the chart. Your choice is remembered.
 - **Drawing tools:** trend line, path (click point after point, click the last one again to finish), parallel channel, horizontal line and ray, vertical line, rectangle, Fibonacci, ruler, text note, and a buy or sell position with stop, target and R. Rectangles and channels have an optional middle line: click the drawing and tick **Middle line**. Click a drawing to move, colour or delete it. The magnet snaps to candle prices, Ctrl+Z undoes. Drawings are kept per market in this browser only, and they never place a trade.
 - **Full screen:** the button beside the timeframes. Esc closes it.
 
+## The Replay page
+Go back to a day in the past, move candle by candle and practise trades. It never touches your account, your journal or the funded account practice.
+- **Start:** "Surprise me" picks a random 4-hour close and can hide the date. "Pick a day" goes where you want.
+- **Move:** Play, or the space bar. The right arrow is the next candle. "Next 4h setup" runs on until a 4-hour Candle Range setup is complete. Tick "Watch candles form" to see a big candle grow. You can't go back a candle, or the result would mean nothing.
+- **Trade:** type a stop and a target, or draw a Buy or Sell position and press "Use my Buy drawing". Leave Entry empty to get in now, or type a price to wait for it. One trade at a time.
+- **Costs:** the spread of that candle and the usual slippage are in every result. If a candle touches your stop and your target, the stop counts. The overnight fee isn't counted.
+- **Candles:** 5-minute steps as far back as MT5 has them, 15-minute steps before that. The first visit reads them from MT5 in the background, which can take a few minutes. After that MT5 may be closed. They refresh every 3 days when you open the page.
+- Everything is in `Lab/data/replay.json`. Delete that file to start over, or copy it to keep a backup. Drawings stay in your browser.
+
 ## If it feels slow
 Open `logs/tradeforge.log`. A turtle (🐢) marks each request that took over a second. "Timeout (0:00:08)!" means everything stood still, and the lines under it say where.
 

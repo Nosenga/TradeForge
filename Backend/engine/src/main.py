@@ -35,6 +35,9 @@ app.include_router(hub_api.router)
 import day_desk  # Day Desk: daily goal, lot size, journal, strategy lab (reads MT5, never trades)
 app.include_router(day_desk.router)
 
+import replay  # Replay page: old candles and practice trades (never touches the account)
+app.include_router(replay.router)
+
 # CORS - Allow frontend to talk to backend
 app.add_middleware(
     CORSMiddleware,

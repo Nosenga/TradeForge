@@ -24,24 +24,25 @@ const TOOLS: { kind: Kind; name: string; icon: React.ElementType; how: string }[
 ];
 const NAME = Object.fromEntries(TOOLS.map((x) => [x.kind, x.name])) as Record<Kind, string>;
 
-/** State of the drawings of one market. Every change is kept in this browser and can be undone. */
-export const useDrawings = (symbol: string) => {
-  const [state, setState] = useState(() => ({ symbol, list: load(symbol) }));
+/** State of the drawings of one market. Every change is kept in this browser and can be undone.
+ *  `place` is where they are kept: the Replay page keeps its own, so a live drawing can't give the future away. */
+export const useDrawings = (symbol: string, place = symbol) => {
+  const [state, setState] = useState(() => ({ place, list: load(place) }));
   const [tool, setTool] = useState<Kind | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
   const [snap, setSnap] = useState(() => localStorage.getItem('tf-snap') !== 'off');
   const past = useRef<Drawing[][]>([]);
   const [undos, setUndos] = useState(0);
-  if (state.symbol !== symbol) setState({ symbol, list: load(symbol) });                  // another market: its own drawings
-  useEffect(() => { past.current = []; setUndos(0); setPicked(null); setTool(null); }, [symbol]);
+  if (state.place !== place) setState({ place, list: load(place) });                  // another market: its own drawings
+  useEffect(() => { past.current = []; setUndos(0); setPicked(null); setTool(null); }, [place]);
   useEffect(() => { localStorage.setItem('tf-snap', snap ? 'on' : 'off'); }, [snap]);
-  const list = state.symbol === symbol ? state.list : [];
+  const list = state.place === place ? state.list : [];
   const put = useCallback((next: Drawing[], before?: Drawing[]) => {
     if (before) { past.current = [...past.current.slice(-49), before]; setUndos(past.current.length); }
-    save(symbol, next);
-    setState({ symbol, list: next });
-  }, [symbol]);
+    save(place, next);
+    setState({ place, list: next });
+  }, [place]);
   const undo = useCallback(() => {
     const before = past.current.pop();
     setUndos(past.current.length);
@@ -84,7 +85,7 @@ export const DrawingBar: React.FC<{ store: Store; ready: boolean }> = ({ store, 
             {(chosen.kind === 'zone' || chosen.kind === 'channel') && <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!chosen.middle} onChange={(e) => middle(e.target.checked)} />Middle line</label>}
             {isTrade(chosen.kind) && <span className="font-mono">Entry {quote(store.symbol, chosen.a.p)} · Stop {quote(store.symbol, chosen.stop!)} · Target {quote(store.symbol, chosen.target!)} · {reward(chosen)?.toFixed(1)}R</span>}
             <button type="button" className="flex items-center gap-1 text-trade-red font-semibold" onClick={() => store.remove(chosen.id)}><Trash2 className="w-3.5 h-3.5" />Delete</button>
-          </>) : <span>{!visible && list.length ? 'Your drawings are hidden.' : list.length ? 'Click a drawing to move, colour or delete it.' : 'Pick a tool to draw. Drawings stay with this market, on every timeframe.'}</span>}
+          </>) : <span>{!visible && list.length ? 'Your drawings are hidden.' : list.length ? 'Click a drawing to move, colour or delete it.' : 'Pick a tool to draw. Drawings are saved and show on every timeframe.'}</span>}
       </div>
     </div>
   );
@@ -93,7 +94,7 @@ export const DrawingBar: React.FC<{ store: Store; ready: boolean }> = ({ store, 
 interface Drag { id: string; part: string; from: Point; at: number; start: Drawing; before: Drawing[]; changed: boolean }
 
 /** The layer on top of the candles. It follows the chart and only catches the mouse on a drawing, or while a tool is on. */
-export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: ISeriesApi<any>; candles: Candle[]; minutes: number }> = ({ store, chart, series, candles, minutes }) => {
+export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: ISeriesApi<any>; candles: Candle[]; minutes: number; hideDate?: boolean }> = ({ store, chart, series, candles, minutes, hideDate }) => {
   const { list, put, tool, choose, picked, setPicked, visible, snap, symbol, remove, undo } = store;
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0, seen: '' });
@@ -239,7 +240,7 @@ export const DrawingLayer: React.FC<{ store: Store; chart: IChartApi; series: IS
     if (d.kind === 'level') return <g key={d.id}>{line(0, y1, w, y1)}{text(w - 6, y1 - 6, quote(symbol, d.a.p), c, true)}{on && dot('a', w / 2, y1, 'ns-resize')}</g>;
     if (d.kind === 'trend') return <g key={d.id}>{line(x1, y1, x2, y2)}{on && <>{dot('a', x1, y1)}{dot('b', x2, y2)}</>}</g>;
     if (d.kind === 'ray') return <g key={d.id}>{line(x1, y1, Math.max(w, x1), y1)}{text(w - 6, y1 - 6, quote(symbol, d.a.p), c, true)}{on && dot('a', x1, y1)}</g>;
-    if (d.kind === 'vertical') return <g key={d.id}>{line(x1, 0, x1, h, 'v', '6 4')}{text(x1 + 6, h - 8, new Date(d.a.t * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), c)}{on && dot('a', x1, h / 2, 'ew-resize')}</g>;
+    if (d.kind === 'vertical') return <g key={d.id}>{line(x1, 0, x1, h, 'v', '6 4')}{text(x1 + 6, h - 8, new Date(d.a.t * 1000).toLocaleString([], { ...(hideDate ? { weekday: 'short' } : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }), c)}{on && dot('a', x1, h / 2, 'ew-resize')}</g>;
     if (d.kind === 'note') {
       const words = d.text || 'Note', wide = words.length * 7.3 + 16;
       return <g key={d.id}><rect x={x1} y={y1 - 13} width={wide} height={26} rx={6} fill="#14141c" stroke={c} strokeWidth={on ? 2 : 1} {...hold} /><text x={x1 + 8} y={y1 + 4} fill={c} fontSize="12" fontFamily="'JetBrains Mono', monospace" pointerEvents="none">{words}</text></g>;

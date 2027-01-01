@@ -9,6 +9,7 @@ import {
   FlaskConical, 
   BookOpen, 
   Crosshair, 
+  History, 
   LogOut, 
   Menu, 
   X 
@@ -35,6 +36,7 @@ const Layout: React.FC = () => {
     { path: '/journal', label: 'Journal', icon: BookOpenCheck },
     { path: '/lab', label: 'Strategy lab', icon: FlaskConical },
     { path: '/chart', label: 'Charts', icon: LineChart },
+    { path: '/replay', label: 'Replay', icon: History },
     { path: '/learn', label: 'Learn', icon: BookOpen },
     { path: '/classic', label: 'Classic', icon: Archive },
   ];
@@ -86,7 +88,7 @@ const Layout: React.FC = () => {
               </Link>
 
               {isAuthenticated && (
-                <div ref={menu} className="hidden lg:flex items-center gap-1 relative">
+                <div ref={menu} className="hidden min-[1180px]:flex items-center gap-1 relative">
                   <span className="tf-glide" style={glide} />
                   {navItems.map((item) => {
                     const Icon = item.icon;
@@ -96,7 +98,7 @@ const Layout: React.FC = () => {
                         key={item.path}
                         to={item.path}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex items-center gap-2 px-3 xl:px-4 py-2 rounded-lg whitespace-nowrap text-sm font-medium transition-all duration-200 ${
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg whitespace-nowrap text-sm font-medium transition-all duration-200 ${
                           active
                             ? 'text-text-primary'
                             : 'text-text-secondary hover:text-text-primary hover:bg-trade-card'
@@ -112,7 +114,7 @@ const Layout: React.FC = () => {
             </div>
 
             {/* Desktop User Menu */}
-            <div className="hidden lg:flex items-center gap-4">
+            <div className="hidden min-[1180px]:flex items-center gap-4">
               {isAuthenticated ? (
                 <>
                   {backgroundButton}
@@ -144,7 +146,7 @@ const Layout: React.FC = () => {
             {isAuthenticated && (
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="lg:hidden p-2 text-text-primary hover:bg-trade-card rounded-lg transition"
+                className="min-[1180px]:hidden p-2 text-text-primary hover:bg-trade-card rounded-lg transition"
                 aria-label="Toggle menu"
               >
                 {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -155,7 +157,7 @@ const Layout: React.FC = () => {
 
         {/* Mobile Menu */}
         {isAuthenticated && mobileMenuOpen && (
-          <div className="lg:hidden border-t border-trade-border/50 bg-trade-bg/95 backdrop-blur-xl animate-fade-in">
+          <div className="min-[1180px]:hidden border-t border-trade-border/50 bg-trade-bg/95 backdrop-blur-xl animate-fade-in">
             <div className="px-4 py-4 space-y-1">
               {navItems.map((item) => {
                 const Icon = item.icon;

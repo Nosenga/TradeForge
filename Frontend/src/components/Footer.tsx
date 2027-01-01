@@ -12,6 +12,7 @@ const Footer: React.FC = () => {
     { path: '/journal', label: 'Journal' },
     { path: '/lab', label: 'Strategy lab' },
     { path: '/chart', label: 'Charts' },
+    { path: '/replay', label: 'Replay' },
     { path: '/learn', label: 'Learn' },
     { path: '/classic', label: 'Classic' },
   ];

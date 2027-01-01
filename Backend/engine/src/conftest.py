@@ -23,7 +23,7 @@ def _nothing_remembered():
     import sys
     yield
     for module, names in {"auth": ["_known"], "market_data": ["_known_candles"], "news_calendar": ["_kept"], "paper_monitor": ["refreshed"],
-                          "day_desk": ["_settings", "_saved", "_measured"], "order_flow": ["_cells", "_since", "_klines", "_jobs", "_fresh"]}.items():
+                          "day_desk": ["_settings", "_saved", "_measured"], "replay": ["_kept"], "order_flow": ["_cells", "_since", "_klines", "_jobs", "_fresh"]}.items():
         for name in names:
             kept = getattr(sys.modules.get(module), name, None)
             if kept is not None:

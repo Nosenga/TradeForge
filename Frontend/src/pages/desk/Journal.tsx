@@ -7,7 +7,7 @@ import { Card, local, nice, problem, signed, tone } from './shared';
 import type { Group, Journal, Trade } from './shared';
 
 /** The result of the closed trades added up, oldest first. Hover or touch it to read one trade. */
-const Curve: React.FC<{ trades: Trade[] }> = ({ trades }) => {
+export const Curve: React.FC<{ trades: Pick<Trade, 'closed' | 'profit' | 'side' | 'symbol'>[]; title?: string; unit?: string }> = ({ trades, title = 'Your result, trade by trade', unit = '' }) => {
   const [on, setOn] = useState<number | null>(null);
   const done = trades.filter((t) => t.closed).sort((a, b) => a.closed!.localeCompare(b.closed!));
   if (done.length < 2) return null;
@@ -22,9 +22,9 @@ const Curve: React.FC<{ trades: Trade[] }> = ({ trades }) => {
   };
   const t = on ? done[on - 1] : null;
   return (
-    <Card title="Your result, trade by trade" icon={TrendingUp} right={<span className={`font-mono font-bold ${tone(points.at(-1)!)}`}>{signed(points.at(-1)!)}</span>}>
+    <Card title={title} icon={TrendingUp} right={<span className={`font-mono font-bold ${tone(points.at(-1)!)}`}>{signed(points.at(-1)!)}{unit}</span>}>
       <div className="flex gap-3">
-        <div className="flex flex-col justify-between py-1 text-[.7rem] font-mono text-text-secondary text-right"><span>{signed(high)}</span><span>{signed(low)}</span></div>
+        <div className="flex flex-col justify-between py-1 text-[.7rem] font-mono text-text-secondary text-right"><span>{signed(high)}{unit}</span><span>{signed(low)}{unit}</span></div>
         <div className="relative flex-1 h-44 min-w-0 touch-pan-y" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setOn(null)}>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 w-full h-full" role="img" aria-label={`Total ${signed(points.at(-1)!)} after ${done.length} trades`}>
             <defs><linearGradient id="tf-curve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3b82f6" stopOpacity=".25" /><stop offset="1" stopColor="#3b82f6" stopOpacity="0" /></linearGradient></defs>
@@ -38,7 +38,7 @@ const Curve: React.FC<{ trades: Trade[] }> = ({ trades }) => {
             <span className="absolute top-0 z-10 rounded-lg bg-trade-elevated border border-trade-border-hover px-3 py-2 text-xs whitespace-nowrap pointer-events-none"
               style={on > points.length / 2 ? { right: `${100 - (x(on) / W) * 100 + 2}%` } : { left: `${(x(on) / W) * 100 + 2}%` }}>
               {t ? <><span className="block text-text-primary">{t.side} {nice(t.symbol)}, {local(t.closed!).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span>
-                <span className="block text-text-secondary font-mono">{signed(t.profit)}, total {signed(points[on])}</span></> : <span className="text-text-secondary">Start</span>}
+                <span className="block text-text-secondary font-mono">{signed(t.profit)}{unit}, total {signed(points[on])}{unit}</span></> : <span className="text-text-secondary">Start</span>}
             </span></>}
         </div>
       </div>
@@ -46,7 +46,7 @@ const Curve: React.FC<{ trades: Trade[] }> = ({ trades }) => {
   );
 };
 
-const GroupTable: React.FC<{ title: string; rows: Group[] }> = ({ title, rows }) => (
+export const GroupTable: React.FC<{ title: string; rows: Group[] }> = ({ title, rows }) => (
   <div className="glass tf-lift p-5">
     <h3 className="text-sm font-bold text-text-primary mb-3">{title}</h3>
     {rows.length === 0 ? <p className="text-sm text-text-secondary">No trades yet.</p> : (

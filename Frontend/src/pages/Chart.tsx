@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CandlestickSeries, ColorType, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
-  type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
+  CandlestickSeries, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
+  type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time,
 } from 'lightweight-charts';
 import { ArrowDown, ArrowUp, Layers, Maximize2, Minimize2, Minus, Target } from 'lucide-react';
 import { desk, kept } from '../api/client';
 import { Num, countdown, every, useNow } from '../components/life';
 import { ema } from '../lib/ta';
+import { BLUE, DOWN, FRAMES, GOLD, GREY, LOOK, Pill, SYMBOLS, UP, VIOLET, recall, shift, useFull } from './chart/common';
 import { DrawingBar, DrawingLayer, useDrawings } from './chart/Drawings';
 import { Card, clock, local, nice, num, problem, quote, signed } from './desk/shared';
 import type { Range } from './desk/shared';
@@ -22,9 +23,6 @@ interface ChartData {
   trades: { side: 'BUY' | 'SELL'; lots: number; entry: number; exit: number | null; opened: string; closed: string | null; profit: number; r: number | null }[];
 }
 
-const SYMBOLS = ['XAUUSD', 'XAGUSD', 'BTCUSD', 'USA100', 'USDJPY'];
-const FRAMES: [number, string][] = [[5, '5m'], [15, '15m'], [60, '1h'], [240, '4h'], [1440, '1D']];
-const UP = '#00e676', DOWN = '#ff3d57', BLUE = '#3b82f6', VIOLET = '#a78bfa', GOLD = '#fbbf24', GREY = '#a0a0b0';
 const LAYERS = [
   { key: 'range', name: 'Candle Range', about: 'High and low of the last closed 4h and 1h candle', color: BLUE },
   { key: 'past', name: 'Past setups', about: 'Finished 4h Candle Range setups and how each one ended', color: GREY },
@@ -35,17 +33,6 @@ const LAYERS = [
 ] as const;
 type Layer = (typeof LAYERS)[number]['key'];
 const DEFAULTS: Record<Layer, boolean> = { range: true, past: false, levels: true, flow: true, mine: true, averages: false };
-
-const recall = <T extends object>(key: string, base: T): T => {
-  try { return { ...base, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return base; }
-};
-// The library draws every time as if it were UTC, so times are moved to your own clock first. Daily candles keep their date.
-const shift = (t: number, minutes: number) => (minutes === 1440 ? t : t - new Date(t * 1000).getTimezoneOffset() * 60) as UTCTimestamp;
-
-const Pill: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode; title?: string }> = ({ on, onClick, children, title }) => (
-  <button type="button" aria-pressed={on} onClick={onClick} title={title}
-    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${on ? 'bg-trade-blue/20 text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}>{children}</button>
-);
 
 const Lean: React.FC<{ lean: Smc['lean'] }> = ({ lean }) => {
   const icon = (v: number) => (v > 0 ? <ArrowUp className="w-4 h-4 text-trade-green shrink-0" /> : v < 0 ? <ArrowDown className="w-4 h-4 text-trade-red shrink-0" /> : <Minus className="w-4 h-4 text-text-tertiary shrink-0" />);
@@ -107,24 +94,7 @@ const Chart: React.FC = () => {
   const lines = useRef<IPriceLine[]>([]);
   const fitted = useRef('');
 
-  // Full screen: the chart with its drawing tools and layers. Browsers that can't do it (iPhone) get a chart that fills the window.
-  const panel = useRef<HTMLElement>(null);
-  const [full, setFull] = useState(false);
-  const toggleFull = () => {
-    if (full) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false); return; }
-    setFull(true);
-    panel.current?.requestFullscreen?.().catch(() => { /* it still fills the window */ });
-  };
-  useEffect(() => {
-    if (!full) return;
-    const change = () => { if (!document.fullscreenElement) setFull(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setFull(false); };
-    document.addEventListener('fullscreenchange', change);
-    window.addEventListener('keydown', key);
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('fullscreenchange', change); window.removeEventListener('keydown', key); document.body.style.overflow = ''; };
-  }, [full]);
-
+  const { panel, full, toggleFull } = useFull();
   const { symbol, minutes } = pick;
   const drawings = useDrawings(symbol);
   const shown = data && data.symbol === symbol && data.minutes === minutes ? data : null;
@@ -147,11 +117,7 @@ const Chart: React.FC = () => {
 
   // One chart for the life of the page.
   useEffect(() => {
-    const c = createChart(box.current!, {
-      autoSize: true, layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: GREY, fontFamily: 'Inter, sans-serif', panes: { separatorColor: '#1f1f2e', enableResize: false } },
-      grid: { vertLines: { color: '#ffffff0a' }, horzLines: { color: '#ffffff0a' } }, rightPriceScale: { borderColor: '#1f1f2e' },
-      timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1f1f2e', rightOffset: 12 }, crosshair: { mode: 0 },
-    });
+    const c = createChart(box.current!, LOOK);
     const quiet = { lineWidth: 1 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
     s.current = {
       candles: c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN }),

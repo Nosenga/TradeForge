@@ -13,6 +13,7 @@ const PAGES = {
   Dashboard: () => import('./pages/Dashboard'),
   Strategies: () => import('./pages/Strategies'),
   Chart: () => import('./pages/Chart'),
+  Replay: () => import('./pages/Replay'),
   BotChart: () => import('./pages/BotChart'),
   Backtest: () => import('./pages/Backtest'),
   Trading: () => import('./pages/Trading'),
@@ -22,6 +23,7 @@ const PAGES = {
 const Dashboard = lazy(PAGES.Dashboard);
 const Strategies = lazy(PAGES.Strategies);
 const Chart = lazy(PAGES.Chart);
+const Replay = lazy(PAGES.Replay);
 const BotChart = lazy(PAGES.BotChart);
 const Backtest = lazy(PAGES.Backtest);
 const Trading = lazy(PAGES.Trading);
@@ -80,6 +82,7 @@ function App() {
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/strategies" element={<ProtectedRoute><Strategies /></ProtectedRoute>} />
             <Route path="/chart" element={<ProtectedRoute><Chart /></ProtectedRoute>} />
+            <Route path="/replay" element={<ProtectedRoute><Replay /></ProtectedRoute>} />
             <Route path="/bot-chart" element={<ProtectedRoute><BotChart /></ProtectedRoute>} />
             <Route path="/backtest" element={<ProtectedRoute><Backtest /></ProtectedRoute>} />
             <Route path="/trading" element={<ProtectedRoute><Trading /></ProtectedRoute>} />
