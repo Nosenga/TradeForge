@@ -40,7 +40,7 @@ import pandas as pd                       # noqa: E402
 import backtest as bt                     # noqa: E402
 import news_guard                         # noqa: E402
 
-DEFAULT_DATA = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..", "lazy-trader-hub", "backend",
+DEFAULT_DATA = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..", "signalforge",
                                              "research_data", "mt5"))
 DOCS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "Docs"))
 TRUE_H4_FROM = "2017-10-11"

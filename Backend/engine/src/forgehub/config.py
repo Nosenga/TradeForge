@@ -1,4 +1,4 @@
-"""ForgeHub settings, taken from SignalForge's backend/.env (see from_signalforge).
+"""ForgeHub settings, taken from SignalForge's .env (see from_signalforge).
 
 Secrets (the bot token, the hub key) live only in .env and are never logged or
 sent back in a Telegram reply.

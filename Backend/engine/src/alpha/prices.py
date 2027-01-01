@@ -146,7 +146,7 @@ def live(tickers, until: str) -> dict:
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--saved", type=Path, help="SignalForge's backend/research_data folder")
+    ap.add_argument("--saved", type=Path, help="SignalForge's research_data folder")
     ap.add_argument("--add", nargs="+", default=[], help="extra HFM index symbols, outside the study")
     args = ap.parse_args(argv)
     s, inst = cfg.load(), cfg.instruments()

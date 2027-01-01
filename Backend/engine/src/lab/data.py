@@ -14,7 +14,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[4]            # the TradingForgeEnv folder
 LAB = Path(os.getenv("LAB_DIR", ROOT / "Lab"))
-SEED = Path(os.getenv("LAB_SEED_DIR", ROOT.parent / "signalforge" / "backend" / "research_data"))
+SEED = Path(os.getenv("LAB_SEED_DIR", ROOT.parent / "signalforge" / "research_data"))
 # USDJPY is the currency pair: of the 9 tried it had the best lab results among the pairs whose costs were measured.
 SYMBOLS = ["XAUUSD", "USA100", "XAGUSD", "BTCUSD", "USDJPY"]
 BAR = 15                                              # minutes

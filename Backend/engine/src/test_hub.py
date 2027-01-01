@@ -103,7 +103,7 @@ def test_forgehub_copy_matches_signalforge():
     """forgehub/ is copied between SignalForge and TradeForge; the shared files must stay identical."""
     import pathlib
     here = pathlib.Path(__file__).parent / "forgehub"
-    other = pathlib.Path(__file__).parents[4] / "signalforge" / "backend" / "forgehub"
+    other = pathlib.Path(__file__).parents[4] / "signalforge" / "forgehub"
     if not other.exists():
         pytest.skip("SignalForge not next to TradeForge")
     for name in ("__init__.py", "config.py", "forges.py", "hub.py", "telegram.py", "layout.py"):

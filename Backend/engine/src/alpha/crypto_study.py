@@ -2,7 +2,7 @@
 Do BTC or SOL earn a place as a sleeve? The gates of Prompt 4, with HFM's crypto costs.
 
 Run from Backend/engine/src:  python -m alpha.crypto_study FOLDER
-FOLDER is SignalForge's backend/research_data, which holds HFM's saved SOLUSD candles. BTCUSD comes
+FOLDER is SignalForge's research_data, which holds HFM's saved SOLUSD candles. BTCUSD comes
 from Alpha/data/prices.csv. Research only: nothing here changes system.yaml, my settings or the bot.
 
 Fixed before the first run:
