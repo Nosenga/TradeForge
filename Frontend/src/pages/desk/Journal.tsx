@@ -4,6 +4,7 @@ import { BookOpenCheck, TrendingUp } from 'lucide-react';
 import { desk, kept } from '../../api/client';
 import { Grow, Loading, Num } from '../../components/life';
 import { Card, local, nice, problem, signed, tone } from './shared';
+import { LearnedCard, NoteCell } from './Learned';
 import type { Group, Journal, Trade } from './shared';
 
 /** The result of the closed trades added up, oldest first. Hover or touch it to read one trade. */
@@ -78,7 +79,8 @@ const JournalTab: React.FC = () => {
   useEffect(() => { load(); }, [load]);
   const save = async (t: Trade, change: Partial<Pick<Trade, 'setup' | 'flow' | 'followed_plan' | 'note'>>) => {
     try {
-      await desk.tag({ ids: t.ids, ...change });
+      const { read } = (await desk.tag({ ids: t.ids, ...change })).data;
+      if ('note' in change && read?.length) toast.success(`TradeForge noted: ${read.join(', ')}`);
       load();
     } catch (err) {
       toast.error(problem(err, 'Not saved'));
@@ -97,6 +99,7 @@ const JournalTab: React.FC = () => {
             <p className={`text-xl sm:text-2xl font-bold font-mono mt-1 ${n === null ? 'text-text-primary' : tone(n)}`}>{value === null ? '-' : <Num value={value} show={show} />}</p></div>
         ))}
       </div>
+      <LearnedCard changed={data} />
       <Curve trades={data.trades} />
       {s.closed > 0 && s.closed < 50 && <p className="text-sm text-text-secondary">{50 - s.closed} more trades before these numbers say much. R is your result divided by what you risked.</p>}
       {s.extra_trades > 0 && <p className="text-sm text-trade-yellow">You took {s.extra_trades} trade{s.extra_trades > 1 ? 's' : ''} over your daily maximum. Together: {signed(s.extra_profit)}.</p>}
@@ -125,8 +128,7 @@ const JournalTab: React.FC = () => {
                 <td className="pr-3"><select aria-label="Followed plan" className="input py-1" value={t.followed_plan === null ? '' : String(t.followed_plan)}
                   onChange={(e) => save(t, { followed_plan: e.target.value === '' ? null : e.target.value === 'true' })}>
                   <option value="">Choose</option><option value="true">Yes</option><option value="false">No</option></select></td>
-                <td><input aria-label="Note" className="input py-1 min-w-[10rem]" defaultValue={t.note ?? ''} placeholder="What did you see?"
-                  onBlur={(e) => e.target.value !== (t.note ?? '') && save(t, { note: e.target.value })} /></td>
+                <td><NoteCell note={t.note ?? ''} max={2000} read={t.habits} onSave={(note) => save(t, { note })} /></td>
               </tr>
             ))}</tbody>
           </table></div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { NoteCell } from '../desk/Learned';
 import { quote, signed, tone } from '../desk/shared';
 import type { PracticeTrade } from './engine';
 import { SETUPS, moment } from './types';
@@ -20,7 +21,7 @@ const TradeList: React.FC<{ symbol: string; trades: PracticeTrade[]; hide: boole
           <td className="pr-3"><select aria-label="Setup" className="input py-1" value={t.setup ?? ''} onChange={(e) => onChange({ ...t, setup: e.target.value || null })}><option value="">Choose</option>{SETUPS.map((x) => <option key={x}>{x}</option>)}</select></td>
           <td className="pr-3"><select aria-label="Followed plan" className="input py-1" value={t.followed_plan === null ? '' : String(t.followed_plan)} onChange={(e) => onChange({ ...t, followed_plan: e.target.value === '' ? null : e.target.value === 'true' })}>
             <option value="">Choose</option><option value="true">Yes</option><option value="false">No</option></select></td>
-          <td><input aria-label="Note" className="input py-1 min-w-[10rem]" maxLength={500} defaultValue={t.note} placeholder="What did you see?" onBlur={(e) => e.target.value !== t.note && onChange({ ...t, note: e.target.value })} /></td>
+          <td><NoteCell note={t.note} max={500} onSave={(note) => onChange({ ...t, note })} /></td>
         </tr>))}</tbody>
     </table></div>
   );

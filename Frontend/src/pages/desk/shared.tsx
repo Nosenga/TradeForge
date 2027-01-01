@@ -16,7 +16,7 @@ export interface Challenge {
   good_days: number; good_days_needed: number; good_day: number; trades: number; open: number; started: string;
   history: { phase: string; result: string; profit: number; trades: number; from: string; to: string }[];
 }
-export interface Settings { goal: number; goal_currency: string; risk_percent: number; loss_percent: number; max_trades: number; range_alerts: boolean; range_alerts_1h: boolean; flow_alerts: boolean }
+export interface Settings { goal: number; goal_currency: string; risk_percent: number; loss_percent: number; max_trades: number; range_alerts: boolean; range_alerts_1h: boolean; flow_alerts: boolean; learn_acts: boolean }
 export interface Alerts { on: boolean; error: string | null; log: { at: string; title: string; result: string; formed: number | null }[] }
 export interface FlowNote { verdict: 'agrees' | 'against' | 'unclear'; why: string; real: boolean }
 export interface Setup { side: 'BUY' | 'SELL'; flow?: FlowNote | null; entry: number; sl: number; mid: number; target: number; at: number; done: boolean }
@@ -30,18 +30,24 @@ export interface Today {
   symbols: string[]; alerts?: Alerts; connected: boolean; error?: string; settings: Settings; day?: Day;
   account?: { login: number; currency: string; trade_mode: string; balance: number };
   btc_trend?: { above: boolean; close: number; average: number } | null;
+  learned?: Pick<Learned, 'counted' | 'lessons'> | null;
   ranges?: { symbol: string; note: string | null; ranges: Range[] }[];
 }
 export interface LotPlan {
   lots: number; loss: number; percent: number; too_big: boolean; entry: number; currency: string; over_limit: boolean;
   targets: { r: number; price: number; lots: number; profit: number }[]; full_profit: number; not_split: boolean;
-  warning: string | null; goal_price: number | null; goal_r: number | null; day: Day; news_block: string | null;
+  learned?: { halved: boolean; loses: string[]; works: string[] }; warning: string | null; goal_price: number | null; goal_r: number | null; day: Day; news_block: string | null;
 }
+export interface Lesson {
+  key: string; name: string; fact: boolean; trades: number; mt5: number; replay: number; avg_r: number; mt5_r: number | null; win: number;
+  status: 'watching' | 'loses' | 'works'; why: string | null; needs: number | null;
+}
+export interface Learned { lessons: Lesson[]; counted: { mt5: number; replay: number }; no_stop: number; played_twice: number; first_at: number; silent: number }
 export interface Group { name: string; trades: number; win: number; profit: number; avg_r: number | null }
 export interface Trade {
   ids: number[]; symbol: string; side: string; lots: number; parts: number; entry: number; exit: number | null; opened: string;
   closed: string | null; profit: number; r: number | null; setup: string | null; flow: string | null; followed_plan: boolean | null;
-  note: string | null;
+  note: string | null; habits?: Record<string, string>;
 }
 export interface Journal {
   note: string | null; setups: string[]; flow: string[]; trades: Trade[];

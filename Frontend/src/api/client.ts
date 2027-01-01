@@ -192,6 +192,7 @@ export const desk = {
   stopChallenge: () => api.delete('/api/v1/desk/challenge'),
   lot: (data: { symbol: string; side: string; stop: number; split: string; entry?: number }) => api.post('/api/v1/desk/lot', data),
   journal: (days: number = 90) => api.get(`/api/v1/desk/journal?days=${days}`),
+  learned: () => api.get('/api/v1/desk/learned'),
   tag: (data: { ids: number[]; setup?: string | null; flow?: string | null; followed_plan?: boolean | null; note?: string | null }) =>
     api.patch('/api/v1/desk/journal', data),
   lab: () => api.get('/api/v1/desk/lab'),

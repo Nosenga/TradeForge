@@ -93,7 +93,7 @@ const Replay: React.FC = () => {
   return (
     <div className="space-y-8">
       <div><h1 className="text-3xl sm:text-4xl font-bold text-text-primary">Chart <span className="gradient-text">replay</span></h1>
-        <p className="text-sm text-text-secondary mt-1.5">Go back in time, move candle by candle and practise trades. Nothing here touches your account or your journal.</p></div>
+        <p className="text-sm text-text-secondary mt-1.5">Go back in time, move candle by candle and practise trades. Nothing here touches your account or your journal, but TradeForge learns from it.</p></div>
       <div className="grid grid-cols-1 lg:grid-cols-[24rem_minmax(0,1fr)] gap-5 items-start tf-in">
         <Card title="New replay" icon={History}>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Market">{SYMBOLS.map((x) => <Pill key={x} on={x === form.symbol} onClick={() => setForm({ ...form, symbol: x })}>{nice(x)}</Pill>)}</div>

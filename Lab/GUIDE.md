@@ -55,13 +55,22 @@ Switch layers on and off above the chart. Your choice is remembered.
 - **Full screen:** the button beside the timeframes. Esc closes it.
 
 ## The Replay page
-Go back to a day in the past, move candle by candle and practise trades. It never touches your account, your journal or the funded account practice.
+Go back to a day in the past, move candle by candle and practise trades. It never touches your account, your journal or the funded account practice. TradeForge does learn from your trades there, see below.
 - **Start:** "Surprise me" picks a random 4-hour close and can hide the date. "Pick a day" goes where you want.
 - **Move:** Play, or the space bar. The right arrow is the next candle. "Next 4h setup" runs on until a 4-hour Candle Range setup is complete. Tick "Watch candles form" to see a big candle grow. You can't go back a candle, or the result would mean nothing.
 - **Trade:** type a stop and a target, or draw a Buy or Sell position and press "Use my Buy drawing". Leave Entry empty to get in now, or type a price to wait for it. One trade at a time.
 - **Costs:** the spread of that candle and the usual slippage are in every result. If a candle touches your stop and your target, the stop counts. The overnight fee isn't counted.
 - **Candles:** 5-minute steps as far back as MT5 has them, 15-minute steps before that. The first visit reads them from MT5 in the background, which can take a few minutes. After that MT5 may be closed. They refresh every 3 days when you open the page.
 - Everything is in `Lab/data/replay.json`. Delete that file to start over, or copy it to keep a backup. Drawings stay in your browser.
+
+## What TradeForge learns from you
+It reads your closed MT5 trades from the last year and every closed trade on the Replay page. It runs on this PC, without AI, and sends nothing anywhere.
+- **Facts** it sees by itself: market, buy or sell, time of day, trading within an hour of a loss, and going over your daily maximum.
+- **Your words:** the setup, order flow, followed the plan, and the note. It recognises phrases such as "chased it" or "moved my stop". Pick one from **+ Habit**, or make your own with a hashtag, such as `#asian-range`. Remove a habit it read wrongly with the small x.
+- **When it trusts a pattern:** at least 30 trades, in the older and the newer half, and too far from zero for luck. A pattern that works also needs 10 MT5 trades, because practice has no nerves. In a test, 6% of made-up traders with no pattern at all still got a false lesson in 200 trades. A trader losing 0.5R a trade was caught 73% of the time, one losing 0.3R 34%.
+- **What it does then:** it halves the lot size for a fact that costs you money, says so under the lots, adds a line to Telegram setups, and sends one message per new lesson. Setups and habits only give a reminder, because you often write them down after you know the result. It never makes a lot bigger, hides a setup or places a trade.
+- **Switch it off:** Day Desk, Change plan, "Halve the lot size".
+- Replaying days you already played doesn't count, and neither does a trade without a stop loss.
 
 ## If it feels slow
 Open `logs/tradeforge.log`. A turtle (🐢) marks each request that took over a second. "Timeout (0:00:08)!" means everything stood still, and the lines under it say where.

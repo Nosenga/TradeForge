@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 import challenge
+import learned
 import order_flow
 from auth import get_current_user_from_token
 
@@ -38,7 +39,7 @@ DIGITS = {"XAUUSD": 2, "XAGUSD": 3, "BTCUSD": 2, "USA100": 2, "USDJPY": 3}
 SETUPS = ["Candle Range", "Order flow", "London breakout", "Other"]
 FLOW = ["agrees", "against", "not checked"]
 DEFAULTS = {"goal": 300.0, "goal_currency": "ZAR", "risk_percent": 1.0, "loss_percent": 2.0, "max_trades": 3,
-            "range_alerts": True, "range_alerts_1h": False, "flow_alerts": True, "challenge": None}
+            "range_alerts": True, "range_alerts_1h": False, "flow_alerts": True, "learn_acts": True, "challenge": None}
 MONITOR_SECONDS = float(os.getenv("DESK_MONITOR_SECONDS", "30"))
 SESSIONS = [("Tokyo", "Asia/Tokyo", (9, 0), (15, 0)), ("London", "Europe/London", (8, 0), (16, 30)),
             ("New York", "America/New_York", (9, 30), (16, 0))]
@@ -166,6 +167,8 @@ def save_trades(user_id, trades):
                        t["stop"], t["opened"], t["closed"], t["profit"], t["risk"], t["currency"]) for t, _ in new.values()], page_size=1000)
             conn.commit()
             _saved.update({k: v[1] for k, v in new.items()})
+            if any(t["closed"] for t, _ in new.values()):
+                _journal_rows.pop(user_id, None)                         # a trade closed: there is something new to learn
         finally:
             cur.close()
 
@@ -411,6 +414,36 @@ def journal_view(rows, settings):
     }}
 
 
+# ------------------------------------------------------------------ what TradeForge learns from you (learned.py)
+
+LEARN_DAYS, LEARN_FRESH = 365, 600   # how far back it looks; seconds before the journal is read again when nothing changed
+_journal_rows = {}                   # user -> (when, journal rows). The database is far away
+
+
+def learned_view(user_id):
+    """The lessons from the journal and the replays together. Never in the way: without them everything else still works."""
+    import replay
+    now = time.monotonic()
+    if user_id not in _journal_rows or now - _journal_rows[user_id][0] > LEARN_FRESH:
+        _journal_rows[user_id] = now, load_trades(user_id, LEARN_DAYS)
+    practice, skipped = learned.from_replay(replay.sessions(), lambda s: datetime.fromtimestamp(s, timezone.utc).replace(tzinfo=None))
+    return learned.view(learned.from_journal(merge_ideas(_journal_rows[user_id][1])) + practice, TZ, get_settings(user_id)[0]["max_trades"], skipped)
+
+
+def learned_or_none(user_id):
+    try:
+        return learned_view(user_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"Lessons from the journal not worked out: {type(e).__name__}: {e}")
+        return None
+
+
+def just_lost(user_id, now):
+    """Did a hand trade close at a loss within the last hour?"""
+    rows = _journal_rows.get(user_id, (0, []))[1]
+    return learned.after_loss([{"closed": t["closed"], "r": t["profit"]} for t in rows], now.astimezone(timezone.utc).replace(tzinfo=None))
+
+
 # ------------------------------------------------------------------ putting it together
 
 def sync(user_id, days=30):
@@ -570,6 +603,8 @@ def today(user: dict = Depends(require_owner)):
         s, c = day["challenge"], out["settings"]["challenge"]
         if s and s["broken"] and not c["broken"]:                          # seen here first: it stays broken, also if the price comes back
             watch_challenge(user["id"], day, now)
+        v = learned_or_none(user["id"])
+        out["learned"] = v and {"counted": v["counted"], "lessons": [r for r in v["lessons"] if r["status"] != "watching"][:4]}
         out.update(connected=True, day=day, ranges=range_board(), btc_trend=btc_trend(),
                    account={k: acc[k] for k in ("login", "currency", "trade_mode", "balance", "equity")})
     except RuntimeError as e:
@@ -630,6 +665,7 @@ class SettingsIn(BaseModel):
     range_alerts: bool = True
     range_alerts_1h: bool = False
     flow_alerts: bool = True
+    learn_acts: bool = True
 
 
 @router.put("/settings")
@@ -754,7 +790,11 @@ def lot(body: LotIn, user: dict = Depends(require_owner)):
     if dist <= 0:
         raise HTTPException(400, f"For a {body.side} the stop must be {'below' if sign > 0 else 'above'} the entry ({entry:g}).")
     loss, warning = loss_per_lot(mt5, info, acc["currency"], body.side, entry, body.stop)
-    plan = lot_plan(day["balance"], day["risk"], loss, info.volume_min, info.volume_step, info.volume_max) if loss else None
+    now, v = datetime.now(timezone.utc), learned_or_none(user["id"])
+    loses, works = learned.before_trade(v, body.symbol, body.side, now.astimezone(TZ).hour // 4 * 4, just_lost(user["id"], now),
+                                         day["taken"] >= get_settings(user["id"])[0]["max_trades"]) if v else ([], [])
+    halved = bool(loses) and get_settings(user["id"])[0]["learn_acts"]       # lessons only ever make a trade smaller
+    plan = lot_plan(day["balance"], day["risk"] / (2 if halved else 1), loss, info.volume_min, info.volume_step, info.volume_max) if loss else None
     if plan is None:
         raise HTTPException(503, f"MT5 couldn't work out the value of {sym}")
     per_price = plan["loss"] / dist                                      # money for a move of 1.0 in price
@@ -766,6 +806,7 @@ def lot(body: LotIn, user: dict = Depends(require_owner)):
             "currency": acc["currency"], "over_limit": plan["loss"] > day["left_to_limit"],
             "targets": [{"r": r, "price": round(entry + sign * r * dist, digits), "lots": share.get(r, 0),
                          "profit": round(r * plan["loss"] * share.get(r, 0) / plan["lots"], 2)} for r in (1, 2, 3)],
+            "learned": {"halved": halved, "loses": [learned.say(r) for r in loses], "works": [learned.say(r) for r in works]},
             "full_profit": round(sum(r * plan["loss"] * x / plan["lots"] for r, x in parts), 2),
             "not_split": len(parts) < sum(w > 0 for w in SPLITS[body.split]), "warning": warning,
             "goal_price": round(entry + sign * need / per_price, digits) if need else None,
@@ -785,7 +826,13 @@ def journal(days: int = Query(90, ge=1, le=730), user: dict = Depends(require_ow
     except RuntimeError as e:
         note = f"MT5 couldn't be read, so this shows saved trades only. {e}"
     view = journal_view(load_trades(user["id"], days), get_settings(user["id"])[0])
-    return {"note": note, "setups": SETUPS, "flow": FLOW, "stats": view["stats"], "trades": [plain(t) for t in view["trades"]]}
+    return {"note": note, "setups": SETUPS, "flow": FLOW, "stats": view["stats"],
+            "trades": [{**plain(t), "habits": learned.habits(t["note"])} for t in view["trades"]]}
+
+
+@router.get("/learned")
+def learned_page(user: dict = Depends(require_owner)):
+    return {**learned_view(user["id"]), "acts": get_settings(user["id"])[0]["learn_acts"]}
 
 
 class NoteIn(BaseModel):
@@ -813,7 +860,8 @@ def tag_trade(body: NoteIn, user: dict = Depends(require_owner)):
             cur.close()
     if not found:
         raise HTTPException(404, "Trade not found")
-    return {"saved": True}
+    _journal_rows.pop(user["id"], None)
+    return {"saved": True, "read": list(learned.habits(body.note).values())}
 
 
 # ------------------------------------------------------------------ strategy lab
@@ -1120,7 +1168,7 @@ def flow_line(f):
     return f"Order flow{'' if f['real'] else ' (estimate)'}: <b>{f['verdict']}</b>, {escape(f['why'])}.\n"
 
 
-def range_alert(symbol, r, late=False):
+def range_alert(symbol, r, late=False, own=None):
     s = r["setup"]
     risk = abs(s["entry"] - s["sl"])
     reward = abs(s["target"] - s["entry"]) / risk if risk else 0
@@ -1128,7 +1176,7 @@ def range_alert(symbol, r, late=False):
             f"with {reward_now(r):.1f}R left to the target.\n") if late else ""
     return (f"🕯 <b>Candle Range {r['hours']}h {s['side']} {escape(symbol)}</b>\n{note}<code>Entry  {s['entry']:g}</code>\n"
             f"<code>Stop   {s['sl']:g}</code>\n<code>Middle {s['mid']:g}</code>\n<code>Target {s['target']:g} ({reward:.1f}R)</code>\n"
-            f"{flow_line(s.get('flow'))}The bare rules had no edge in testing.")
+            f"{flow_line(s.get('flow'))}{f'📓 {escape(own)}' + chr(10) if own else ''}The bare rules had no edge in testing.")
 
 
 def flow_alert(symbol, r):
@@ -1180,7 +1228,7 @@ def deliver(book, title, text, key=None, at=None, result="sent", kind="signal", 
     return problem
 
 
-def setup_alerts(settings, day, now):
+def setup_alerts(settings, day, now, lessons=None):
     """Candle Range setups for Telegram. Each one is handled once, also over a restart. One that formed while TradeForge was
     closed still goes out, marked as late, for half a candle, as long as neither stop nor target was touched."""
     setups = [h for h, on in ((4, settings["range_alerts"]), (1, settings.get("range_alerts_1h"))) if on]
@@ -1212,7 +1260,21 @@ def setup_alerts(settings, day, now):
             elif late and reward_now(r) < WORTH:
                 continue                                                   # price may still come back while it counts
             else:
-                deliver(book, title, range_alert(row["symbol"], r, late), key, s["at"], "sent late" if late else "sent", unproven=True)
+                own = learned.for_setup(lessons, row["symbol"], s["side"], now.astimezone(TZ).hour // 4 * 4, "Candle Range", (s.get("flow") or {}).get("verdict")) if lessons else None
+                deliver(book, title, range_alert(row["symbol"], r, late, own), key, s["at"], "sent late" if late else "sent", unproven=True)
+
+
+def lesson_alerts(lessons, now):
+    """A message the first time TradeForge trusts a lesson about you. Once per lesson, also when it comes and goes."""
+    if not lessons:
+        return
+    book = alert_log()
+    for r in lessons["lessons"]:
+        key = f"lesson-{r['key']}-{r['status']}"
+        if r["status"] == "watching" or not r["fact"] or key in book["done"]:
+            continue
+        what = "This costs you money. The lot size for it is halved, unless you switched that off." if r["status"] == "loses" else "This works for you. Keep doing it at your normal size."
+        deliver(book, f"Learned: {r['name']}", f"📓 <b>TradeForge learned something about you</b>\n{escape(learned.say(r))}.\n{what}", key, int(now.timestamp()), kind="activity")
 
 
 def monitor_once(user_id, now=None):
@@ -1222,7 +1284,9 @@ def monitor_once(user_id, now=None):
     if msg and deliver(alert_log(), day["text"], msg, kind="result" if day["status"].startswith("GOAL") else "warning") is None:
         save_settings(user_id, alerted=new)
     watch_challenge(user_id, day, now)
-    setup_alerts(settings, day, now)
+    lessons = learned_or_none(user_id)
+    setup_alerts(settings, day, now, lessons)
+    lesson_alerts(lessons, now)
 
 
 @router.post("/alerts/test")

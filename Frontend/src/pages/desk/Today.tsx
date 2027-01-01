@@ -4,6 +4,7 @@ import { BellRing, Clock, Crosshair, Newspaper, Settings2, Target } from 'lucide
 import { desk, kept } from '../../api/client';
 import { Grow, Loading, Num, Ring, burst, countdown, every, useNow } from '../../components/life';
 import { ChallengeCard } from './Challenge';
+import { LearnedToday } from './Learned';
 import { FlowCard, FlowLine } from './Flow';
 import { Card, away, nice, num, price, problem, quote, signed, tone, when } from './shared';
 import type { Alerts, Day, LotPlan, Range, Settings, Setup, Today } from './shared';
@@ -160,6 +161,9 @@ const LotCard: React.FC<{ symbols: string[]; preset: { symbol: string; side: 'BU
           {plan.news_block && <p className="text-sm text-trade-red">Not now: {plan.news_block}. The challenge forbids new trades until 2 minutes after it.</p>}
           {plan.over_limit && <p className="text-sm text-trade-red">This could take you past {plan.day.challenge ? 'a loss limit' : "today's loss limit"}.</p>}
           {!plan.day.can_trade && <p className="text-sm text-trade-yellow">{plan.day.text}</p>}
+          {plan.learned?.loses.map((x) => <p key={x} className="text-sm text-trade-red">You lose on these. {x}.</p>)}
+          {plan.learned?.halved && <p className="text-sm text-text-secondary">So TradeForge halved the lot. You can switch that off under Change plan.</p>}
+          {plan.learned?.works.map((x) => <p key={x} className="text-sm text-trade-green">Works for you. {x}.</p>)}
           {plan.warning && <p className="text-sm text-trade-yellow">{plan.warning}</p>}
           <Ladder plan={plan} />
           <table className="w-full text-sm">
@@ -337,6 +341,10 @@ const SettingsForm: React.FC<{ settings: Settings; onSaved: () => void }> = ({ s
         <input type="checkbox" checked={s.range_alerts_1h} onChange={(e) => setS({ ...s, range_alerts_1h: e.target.checked })} />
         <span>Use 1h ranges too (about 8 a day; they lost twice as much as the 4h ones in tests)</span>
       </label>
+      <label className="col-span-2 lg:col-span-5 text-sm text-text-secondary flex items-center gap-2">
+        <input type="checkbox" checked={s.learn_acts} onChange={(e) => setS({ ...s, learn_acts: e.target.checked })} />
+        <span>Halve the lot size for trades your own results say you lose on. It never makes a lot bigger.</span>
+      </label>
     </form>
   );
 };
@@ -429,6 +437,7 @@ const TodayTab: React.FC = () => {
           <FlowCard symbols={d.symbols} symbol={flowSymbol} onSymbol={setFlowOf} ranges={d.ranges.find((r) => r.symbol === flowSymbol)?.ranges ?? []} /></> : <Sessions rows={d.sessions} />}</div>
         <div className="space-y-5 min-w-0">
           <LotCard symbols={d.symbols} preset={preset} />
+          {d.learned && <LearnedToday learned={d.learned} acts={d.settings.learn_acts} />}
           {d.ranges && <Sessions rows={d.sessions} />}
           {d.alerts && <AlertsCard alerts={d.alerts} settings={d.settings} dayDone={!!d.day && !d.day.can_trade} onTested={load} />}
           <News news={d.news} />
